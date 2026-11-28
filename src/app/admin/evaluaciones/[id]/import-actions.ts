@@ -13,7 +13,7 @@ export async function importResponses(evaluationId: string, guide: string, rows:
   if (ev.guide !== guide) return { error: `El archivo corresponde a ${guide === "GUIA_III" ? "Guía III" : "Guía II"} y la evaluación es ${ev.guide === "GUIA_III" ? "Guía III" : "Guía II"}.` };
   if (rows.length > 500) return { error: "Envía como máximo 500 filas por lote." };
   for (const r of rows) {
-    await saveResponse(evaluationId, ev.guide, { ...r, submittedAt: r.submittedAt ? new Date(r.submittedAt) : null }, "IMPORTACION");
+    await saveResponse(evaluationId, ev.guide, { ...r, submittedAt: r.submittedAt ? new Date(r.submittedAt) : null, batch: r.batch ? String(r.batch).replace(/·/g, "-").slice(0, 80) : null }, "IMPORTACION");
   }
   await audit(s, `import:${rows.length}`, "evaluation", evaluationId);
   revalidatePath(`/admin/evaluaciones/${evaluationId}`);

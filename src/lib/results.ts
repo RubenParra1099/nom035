@@ -24,7 +24,7 @@ export async function saveResponse(
     guideI: r.g1.some((x) => x !== null) ? r.g1 : null,
     atsEvent: ats.event, atsRequires: ats.requiresEvaluation,
     finalScore: sc.final, finalLevel: sc.finalLevel, categories: sc.categories, domains: sc.domains,
-    comment: r.comment,
+    comment: r.comment, batch: r.batch ?? null,
   }).returning({ id: schema.responses.id });
   if (r.contactName) await db.insert(schema.confidentialContacts).values({ responseId: row.id, name: r.contactName });
   if (r.identity) await db.insert(schema.respondentIdentities).values({ responseId: row.id, ...r.identity });
@@ -40,6 +40,8 @@ export const MIN_GROUP = 5;
 export const DIMENSIONS: { key: string; label: string }[] = [
   // Sale de la identificación del trabajador; solo aparece en el tablero cuando hay más de un centro (evaluación general)
   { key: "centro", label: "Centro de trabajo" },
+  // Origen (en línea, lote importado) y mes; sale de la respuesta, no de los datos del trabajador
+  { key: "aplicacion", label: "Aplicación" },
   { key: "departamento", label: "Área" },
   { key: "puesto", label: "Puesto" },
   { key: "sexo", label: "Sexo" },
@@ -52,6 +54,15 @@ export const DIMENSIONS: { key: string; label: string }[] = [
   { key: "tiempoPuesto", label: "Antigüedad en el puesto" },
   { key: "experiencia", label: "Experiencia laboral" },
 ];
+
+/**
+ * Aplicación a la que pertenece una respuesta: origen (o lote importado) y mes de respuesta en hora de México,
+ * p. ej. "En línea · nov 2026", "Lote 2025-00052 (PDF) · dic 2025". Solo el mes, para no identificar a nadie por la fecha.
+ */
+export function applicationOf(r: { source: "EN_LINEA" | "IMPORTACION"; batch: string | null; submittedAt: Date }) {
+  const month = r.submittedAt.toLocaleDateString("es-MX", { month: "short", year: "numeric", timeZone: "America/Mexico_City" }).replace(".", "");
+  return `${r.batch || (r.source === "EN_LINEA" ? "En línea" : "Importación")} · ${month}`;
+}
 
 /** Folio anónimo y estable de una respuesta (no reversible). */
 export const folioOf = (id: string) => createHash("sha256").update(id).digest("hex").slice(0, 6).toUpperCase();
@@ -66,7 +77,7 @@ export type DashRecord = {
   jefe: boolean | null;
 };
 
-/** Datos anónimos por trabajador (sin identificadores, nombres, fechas ni comentarios), en orden aleatorio. */
+/** Datos anónimos por trabajador (sin identificadores, nombres, fechas exactas ni comentarios), en orden aleatorio. */
 export async function loadDashboard(evaluationId: string, opts: { folio?: boolean } = {}) {
   const ev = await db.query.evaluations.findFirst({
     where: eq(schema.evaluations.id, evaluationId),
@@ -79,7 +90,7 @@ export async function loadDashboard(evaluationId: string, opts: { folio?: boolea
   const toRecord = (r: (typeof rows)[number]): DashRecord => ({
     // Folio anónimo y estable (derivado del id, no reversible); solo para administradores y consultores
     ...(opts.folio ? { f: folioOf(r.id) } : {}),
-    d: Object.fromEntries(DIMENSIONS.map(({ key }) => [key, (key === "centro" ? r.identity?.workCenter : r.demographics[key]) || "Sin dato"])),
+    d: Object.fromEntries(DIMENSIONS.map(({ key }) => [key, (key === "centro" ? r.identity?.workCenter : key === "aplicacion" ? applicationOf(r) : r.demographics[key]) || "Sin dato"])),
     it: Array.from({ length: g.items }, (_, i) => {
       const v = (r.items as Record<string, number | null>)[i + 1];
       return v === undefined ? null : v;

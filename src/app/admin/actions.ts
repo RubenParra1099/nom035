@@ -1,6 +1,6 @@
 "use server";
 import bcrypt from "bcryptjs";
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
@@ -8,6 +8,7 @@ import { db, schema } from "@/db";
 import { createToken } from "@/db/id";
 import { audit, isClient, requireUser } from "@/lib/auth";
 import { generalTemplate, generalWorkplace } from "@/lib/generalEvaluation";
+import { applicationOf } from "@/lib/results";
 
 const lines = (v: FormDataEntryValue | null) =>
   String(v ?? "").split(/\n|,/).map((s) => s.trim()).filter(Boolean);
@@ -235,4 +236,32 @@ export async function toggleUser(form: FormData) {
   await db.update(schema.users).set({ active: !u.active }).where(eq(schema.users.id, id));
   await audit(s, u.active ? "deactivate" : "activate", "user", id);
   revalidatePath("/admin/usuarios");
+}
+
+/** Respuestas importadas de una aplicación (mismo origen/lote y mes, como aparece en el tablero). */
+async function importedOfApplication(evaluationId: string, app: string) {
+  const rows = await db.select({ id: schema.responses.id, source: schema.responses.source, batch: schema.responses.batch, submittedAt: schema.responses.submittedAt })
+    .from(schema.responses).where(and(eq(schema.responses.evaluationId, evaluationId), eq(schema.responses.source, "IMPORTACION")));
+  return rows.filter((r) => applicationOf(r) === app).map((r) => r.id);
+}
+
+export async function renameApplication(form: FormData) {
+  const s = await requireUser(["SUPERADMIN", "CONSULTOR"]);
+  const id = String(form.get("id"));
+  const label = String(form.get("label") ?? "").replace(/·/g, "-").trim().slice(0, 80);
+  const ids = await importedOfApplication(id, String(form.get("app")));
+  if (!ids.length) return;
+  await db.update(schema.responses).set({ batch: label || null }).where(inArray(schema.responses.id, ids));
+  await audit(s, `rename-application:${ids.length}`, "evaluation", id);
+  revalidatePath(`/admin/evaluaciones/${id}`);
+}
+
+export async function deleteApplication(form: FormData) {
+  const s = await requireUser(["SUPERADMIN", "CONSULTOR"]);
+  const id = String(form.get("id"));
+  const ids = await importedOfApplication(id, String(form.get("app")));
+  if (!ids.length) return;
+  await db.delete(schema.responses).where(inArray(schema.responses.id, ids));
+  await audit(s, `delete-application:${ids.length}`, "evaluation", id);
+  revalidatePath(`/admin/evaluaciones/${id}`);
 }

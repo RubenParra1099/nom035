@@ -83,7 +83,8 @@ export default function PdfImporter({ evaluationId, guide, existing = 0 }: { eva
   }
 
   async function upload(g: Group) {
-    const rows: NormalizedResponse[] = g.workers.filter((w) => w.g3).map((w) => toNormalized(w.g3!, w.g1, g.evaluatedAt));
+    const batch = g.group === "Sin lote" ? "PDF" : `Lote ${g.group} (PDF)`;
+    const rows: NormalizedResponse[] = g.workers.filter((w) => w.g3).map((w) => ({ ...toNormalized(w.g3!, w.g1, g.evaluatedAt), batch }));
     if (existing > 0 && !window.confirm(`Esta evaluación ya tiene ${existing} respuestas importadas. ¿Agregar otras ${rows.length}? (Si es el mismo lote, primero elimine las importadas para no duplicar.)`)) return;
     setBusy(true);
     let total = 0;

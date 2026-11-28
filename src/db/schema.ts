@@ -89,6 +89,8 @@ export const responses = pgTable("responses", {
   categories: jsonb("categories").$type<Record<string, number>>().notNull(),
   domains: jsonb("domains").$type<Record<string, number>>().notNull(),
   comment: text("comment"),
+  /** Origen de la respuesta importada (p. ej. "Lote 2025-00052 (PDF)", "Excel: archivo.xlsx"); vacío en las capturadas en línea. */
+  batch: text("batch"),
 }, (t) => [index("responses_eval_idx").on(t.evaluationId)]);
 
 /** Separado de la respuesta: solo SUPERADMIN/CONSULTOR lo consultan; nunca aparece en indicadores. */

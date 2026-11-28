@@ -113,6 +113,13 @@
       "when": 1795036422345,
       "tag": "0015_rol_cliente_prueba",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1795842593746,
+      "tag": "0016_lote_respuestas",
+      "breakpoints": true
     }
   ]
 }

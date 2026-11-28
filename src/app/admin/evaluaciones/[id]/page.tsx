@@ -7,7 +7,8 @@ import { eq, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { canEdit, canSeeCompany, requireUser, isClient } from "@/lib/auth";
 import { requiredGuide, sampleSize } from "@/lib/nom035/score";
-import { deleteEvaluation, deleteImportedResponses, setEvaluationStatus, updateEvaluation } from "../../actions";
+import { deleteApplication, deleteEvaluation, deleteImportedResponses, renameApplication, setEvaluationStatus, updateEvaluation } from "../../actions";
+import { applicationOf } from "@/lib/results";
 import Importer from "./Importer";
 import PdfImporter from "./PdfImporter";
 import EvalHeader from "@/components/EvalHeader";
@@ -30,6 +31,21 @@ export default async function EvaluationPage({ params }: { params: Promise<{ id:
     imported: sql<number>`count(*) filter (where ${schema.responses.source} = 'IMPORTACION')::int`,
     ats: sql<number>`count(*) filter (where ${schema.responses.atsRequires})::int`,
   }).from(schema.responses).where(eq(schema.responses.evaluationId, id));
+
+  // Aplicaciones (origen o lote importado + mes), las mismas que filtra el tablero
+  const appRows = await db.select({ source: schema.responses.source, batch: schema.responses.batch, submittedAt: schema.responses.submittedAt, ats: schema.responses.atsRequires })
+    .from(schema.responses).where(eq(schema.responses.evaluationId, id));
+  const apps = new Map<string, { source: "EN_LINEA" | "IMPORTACION"; batch: string | null; n: number; ats: number; from: Date; to: Date }>();
+  for (const r of appRows) {
+    const k = applicationOf(r);
+    const a = apps.get(k) ?? { source: r.source, batch: r.batch, n: 0, ats: 0, from: r.submittedAt, to: r.submittedAt };
+    a.n++; if (r.ats) a.ats++;
+    if (r.submittedAt < a.from) a.from = r.submittedAt;
+    if (r.submittedAt > a.to) a.to = r.submittedAt;
+    apps.set(k, a);
+  }
+  const appList = [...apps].sort((a, b) => a[1].from.getTime() - b[1].from.getTime());
+  const day = (d: Date) => d.toLocaleDateString("es-MX", { day: "numeric", month: "short", year: "numeric", timeZone: "America/Mexico_City" });
 
   const h = await headers();
   const base = `${h.get("x-forwarded-proto") ?? "http"}://${h.get("host")}`;
@@ -62,6 +78,43 @@ export default async function EvaluationPage({ params }: { params: Promise<{ id:
         <div className="card p-4"><div className="text-xs text-gray-500">Guía I · requieren valoración clínica</div>
           <div className="text-3xl font-semibold text-red-600">{stats.ats}</div></div>
       </div>
+
+      {appList.length > 0 && (
+        <section className="card overflow-x-auto p-5">
+          <h2 className="font-semibold">Aplicaciones</h2>
+          <p className="text-xs text-gray-500">Respuestas agrupadas por origen (en línea o lote importado) y mes. En el tablero se filtran con “Aplicación”.</p>
+          <table className="mt-3 w-full text-sm">
+            <thead><tr className="text-left text-xs text-gray-500"><th className="py-1 pr-3">Aplicación</th><th className="pr-3">Fechas de respuesta</th><th className="pr-3 text-right">Respuestas</th><th className="pr-3 text-right">Guía I</th>{edit && <th />}</tr></thead>
+            <tbody>
+              {appList.map(([label, a]) => (
+                <tr key={label} className="border-t border-gray-100 align-top">
+                  <td className="py-2 pr-3 font-medium">{label}<div className="text-xs font-normal text-gray-500">{a.source === "EN_LINEA" ? "Cuestionario en línea" : a.batch ? "Importación" : "Importación sin lote (anterior a esta función)"}</div></td>
+                  <td className="py-2 pr-3">{day(a.from) === day(a.to) ? day(a.from) : `${day(a.from)} – ${day(a.to)}`}</td>
+                  <td className="py-2 pr-3 text-right">{a.n}</td>
+                  <td className="py-2 pr-3 text-right">{a.ats ? <span className="text-red-600">{a.ats} requieren valoración</span> : "—"}</td>
+                  {edit && (
+                    <td className="py-2">
+                      {a.source === "IMPORTACION" && (
+                        <div className="flex flex-wrap items-center justify-end gap-2">
+                          <form action={renameApplication} className="flex gap-1">
+                            <input type="hidden" name="id" value={id} /><input type="hidden" name="app" value={label} />
+                            <input name="label" className="input w-56" defaultValue={a.batch ?? ""} placeholder="Nombre del lote, p. ej. Grupo 1" aria-label="Nombre del lote" />
+                            <button className="btn-secondary">Renombrar</button>
+                          </form>
+                          <form action={deleteApplication}>
+                            <input type="hidden" name="id" value={id} /><input type="hidden" name="app" value={label} />
+                            <ConfirmButton className="btn-danger" message={`¿Eliminar las ${a.n} respuestas de “${label}”? No se puede deshacer.`}>Eliminar</ConfirmButton>
+                          </form>
+                        </div>
+                      )}
+                    </td>
+                  )}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      )}
 
       <div className="flex flex-wrap gap-3">
         <Link className="btn-primary" href={`/admin/evaluaciones/${id}/indicadores`}>Abrir tablero e indicadores →</Link>

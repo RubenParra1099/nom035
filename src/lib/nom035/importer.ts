@@ -16,6 +16,8 @@ export interface NormalizedResponse {
   comment: string | null;
   /** Centro de trabajo, tipo de plaza, nombre, puesto y área de adscripción (en línea, o en papel vía plantilla). */
   identity?: RespondentIdentity | null;
+  /** Origen de la importación (lote o archivo), para distinguir aplicaciones. */
+  batch?: string | null;
 }
 
 export interface RespondentIdentity {

@@ -69,7 +69,7 @@ export default function Importer({ evaluationId, guide, existing = 0, name, depa
     setBusy(true);
     let total = 0;
     for (let i = 0; i < parsed.responses.length; i += 100) {
-      const res = await importResponses(evaluationId, parsed.guide, parsed.responses.slice(i, i + 100));
+      const res = await importResponses(evaluationId, parsed.guide, parsed.responses.slice(i, i + 100).map((r) => ({ ...r, batch: `Excel: ${fileName}` })));
       if ("error" in res && res.error) { setMsg(res.error); setBusy(false); return; }
       total += res.ok ?? 0;
     }
