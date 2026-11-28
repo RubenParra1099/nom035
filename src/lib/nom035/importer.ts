@@ -43,7 +43,7 @@ export const EDUCATION_LEVELS = [
   "Sin Formación", "Primaria", "Secundaria", "Preparatoria o Bachillerato", "Técnico Superior", "Licenciatura", "Ingeniería", "Maestría", "Doctorado",
 ];
 
-const G1_KEYS = [
+export const G1_KEYS = [
   /accidente que tenga/i, /asaltos/i, /actos violentos/i, /secuestro/i, /amenazas/i, /cualquier otro que ponga/i,
   /recuerdos recurrentes/i, /sueños de carácter/i, /evitar todo tipo de sentimientos/i, /evitar todo tipo de actividades/i,
   /dificultad para recordar/i, /disminuido su interés/i, /alejado o distante/i, /dificultad para expresar/i,

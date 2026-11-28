@@ -9,6 +9,7 @@ import { canEdit, canSeeCompany, requireUser, isClient } from "@/lib/auth";
 import { requiredGuide, sampleSize } from "@/lib/nom035/score";
 import { deleteEvaluation, deleteImportedResponses, setEvaluationStatus, updateEvaluation } from "../../actions";
 import Importer from "./Importer";
+import PdfImporter from "./PdfImporter";
 import EvalHeader from "@/components/EvalHeader";
 import ChipsInput from "@/components/ui/ChipsInput";
 import { SaveButton } from "@/components/ui/forms";
@@ -96,6 +97,11 @@ export default async function EvaluationPage({ params }: { params: Promise<{ id:
             <h2 className="flex items-center gap-2 font-semibold">Subir respuestas desde Excel<Help id="ev.excel" /></h2>
             <p className="text-sm text-gray-600">Acepta la plantilla de captura o el Excel/CSV exportado de Google Forms (como “NOM-035 MADRE 72/46”). Se detectan los reactivos por su número, se valida la guía y se recalcula todo con las reglas oficiales.</p>
             <Importer evaluationId={id} guide={ev.guide} existing={stats.imported} name={ev.name} departments={ev.departments} positions={ev.positions} includeGuideI={ev.includeGuideI} />
+            <div className="space-y-2 border-t border-gray-200 pt-3">
+              <h3 className="text-sm font-semibold text-ink">Subir PDF de otra plataforma</h3>
+              <p className="text-sm text-gray-600">Un PDF por trabajador: 002-NNNNNNN.pdf (Guía III) y 003-NNNNNNN.pdf (Guía I) del mismo folio. Se leen las respuestas marcadas y se comparan con la calificación impresa antes de importar.</p>
+              <PdfImporter evaluationId={id} guide={ev.guide} existing={stats.imported} />
+            </div>
             {stats.imported > 0 && (
               <form action={deleteImportedResponses}>
                 <input type="hidden" name="id" value={id} />
