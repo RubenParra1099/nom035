@@ -45,6 +45,10 @@ export default async function EvaluationPage({ params }: { params: Promise<{ id:
     apps.set(k, a);
   }
   const appList = [...apps].sort((a, b) => a[1].from.getTime() - b[1].from.getTime());
+  const confPath = `/admin/evaluaciones/${id}/confidencial`;
+  const appHref = (label: string, req = false) => `${confPath}?${new URLSearchParams({ app: label, ...(req ? { req: "1" } : {}) })}`;
+  const dashHref = (label: string) => `/admin/evaluaciones/${id}/indicadores?${new URLSearchParams({ f: `aplicacion:${encodeURIComponent(label)}` })}`;
+  const seeAnswers = !isClient(s);
   const day = (d: Date) => d.toLocaleDateString("es-MX", { day: "numeric", month: "short", year: "numeric", timeZone: "America/Mexico_City" });
 
   const h = await headers();
@@ -82,16 +86,17 @@ export default async function EvaluationPage({ params }: { params: Promise<{ id:
       {appList.length > 0 && (
         <section className="card overflow-x-auto p-5">
           <h2 className="font-semibold">Aplicaciones</h2>
-          <p className="text-xs text-gray-500">Respuestas agrupadas por origen (en línea o lote importado) y mes. En el tablero se filtran con “Aplicación”.</p>
+          <p className="text-xs text-gray-500">Respuestas agrupadas por origen (en línea o lote importado) y mes.{seeAnswers ? " Haga clic en una aplicación para ver sus encuestas, o en “requieren valoración” para ver solo esos casos." : ""} En el tablero se filtran con “Aplicación”.</p>
           <table className="mt-3 w-full text-sm">
             <thead><tr className="text-left text-xs text-gray-500"><th className="py-1 pr-3">Aplicación</th><th className="pr-3">Fechas de respuesta</th><th className="pr-3 text-right">Respuestas</th><th className="pr-3 text-right">Guía I</th>{edit && <th />}</tr></thead>
             <tbody>
               {appList.map(([label, a]) => (
                 <tr key={label} className="border-t border-gray-100 align-top">
-                  <td className="py-2 pr-3 font-medium">{label}<div className="text-xs font-normal text-gray-500">{a.source === "EN_LINEA" ? "Cuestionario en línea" : a.batch ? "Importación" : "Importación sin lote (anterior a esta función)"}</div></td>
+                  <td className="py-2 pr-3 font-medium">{seeAnswers ? <Link href={appHref(label)} className="text-brand-700 hover:underline">{label}</Link> : label}
+                    <Link href={dashHref(label)} className="ml-2 text-xs font-normal text-brand-700 hover:underline">Indicadores →</Link><div className="text-xs font-normal text-gray-500">{a.source === "EN_LINEA" ? "Cuestionario en línea" : a.batch ? "Importación" : "Importación sin lote (anterior a esta función)"}</div></td>
                   <td className="py-2 pr-3">{day(a.from) === day(a.to) ? day(a.from) : `${day(a.from)} – ${day(a.to)}`}</td>
                   <td className="py-2 pr-3 text-right">{a.n}</td>
-                  <td className="py-2 pr-3 text-right">{a.ats ? <span className="text-red-600">{a.ats} requieren valoración</span> : "—"}</td>
+                  <td className="py-2 pr-3 text-right">{a.ats ? (seeAnswers ? <Link href={appHref(label, true)} className="text-red-600 hover:underline">{a.ats} requieren valoración</Link> : <span className="text-red-600">{a.ats} requieren valoración</span>) : "—"}</td>
                   {edit && (
                     <td className="py-2">
                       {a.source === "IMPORTACION" && (

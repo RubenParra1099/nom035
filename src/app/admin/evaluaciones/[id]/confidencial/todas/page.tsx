@@ -12,7 +12,7 @@ import { filterLabel, filterQuery, matches, readFilters } from "../filters";
 export const dynamic = "force-dynamic";
 
 /** Todas las fichas confidenciales de la evaluación, una por hoja, para imprimirlas o guardarlas en un solo PDF. */
-export default async function AllWorkerSheets({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ centro?: string; desde?: string; hasta?: string }> }) {
+export default async function AllWorkerSheets({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ centro?: string; desde?: string; hasta?: string; app?: string; req?: string }> }) {
   const { id } = await params;
   const flt = readFilters(await searchParams);
   const label = filterLabel(flt);
@@ -26,7 +26,7 @@ export default async function AllWorkerSheets({ params, searchParams }: { params
     .leftJoin(schema.respondentIdentities, eq(schema.respondentIdentities.responseId, schema.responses.id))
     .where(eq(schema.responses.evaluationId, id))
     .orderBy(asc(schema.respondentIdentities.workCenter), asc(schema.respondentIdentities.area), asc(schema.respondentIdentities.fullName), desc(schema.responses.submittedAt)))
-    .filter((x) => matches(flt, x.i, x.r.submittedAt));
+    .filter((x) => matches(flt, x.i, x.r));
   const ids = rows.map((x) => x.r.id);
   const [contacts, follows] = ids.length ? await Promise.all([
     db.select().from(schema.confidentialContacts).where(inArray(schema.confidentialContacts.responseId, ids)),

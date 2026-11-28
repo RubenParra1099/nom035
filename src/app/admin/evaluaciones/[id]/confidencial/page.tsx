@@ -8,9 +8,9 @@ import { canSeeCompany, requireUser } from "@/lib/auth";
 import { toggleAttended } from "../../../actions";
 import { updateAts } from "../../../gestion-actions";
 import { Drawer, Pill, SaveButton } from "@/components/ui/forms";
-import { folioOf } from "@/lib/results";
+import { applicationOf, folioOf } from "@/lib/results";
 import { LEVEL_LABEL, type Level } from "@/lib/nom035/guides";
-import { filterLabel, filterQuery, matches, readFilters } from "./filters";
+import { filterLabel, filterQuery, isFiltered, matches, readFilters } from "./filters";
 
 const ATS_STATUS = {
   IDENTIFICADO: "Identificado", CANALIZADO: "Canalizado", EN_ATENCION: "En atención", ATENDIDO: "Atendido", NO_LOCALIZABLE: "No localizable (anónimo)",
@@ -19,12 +19,12 @@ const days = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)
 
 const ATS_TONE = { IDENTIFICADO: "red", CANALIZADO: "amber", EN_ATENCION: "blue", ATENDIDO: "green", NO_LOCALIZABLE: "gray" } as const;
 
-export default async function ConfidentialPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ estado?: string; centro?: string; desde?: string; hasta?: string }> }) {
+export default async function ConfidentialPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ estado?: string; centro?: string; desde?: string; hasta?: string; app?: string; req?: string }> }) {
   const { id } = await params;
   const sp = await searchParams;
   const estado = sp.estado ?? "todos";
   const flt = readFilters(sp);
-  const { centro, desde, hasta } = flt;
+  const { centro, desde, hasta, app, req } = flt;
   const s = await requireUser(["SUPERADMIN", "CONSULTOR"]);
   const ev = await db.query.evaluations.findFirst({ where: eq(schema.evaluations.id, id), with: { workplace: { with: { company: true } } } });
   if (!ev || !canSeeCompany(s, ev.workplace.companyId)) notFound();
@@ -42,7 +42,7 @@ export default async function ConfidentialPage({ params, searchParams }: { param
     .where(and(eq(schema.responses.evaluationId, id), eq(schema.responses.atsEvent, false)));
   // Todas las respuestas (identificadas o anónimas) para abrir la ficha con el cuestionario completo
   const allParticipants = await db.select({
-    rid: schema.responses.id, at: schema.responses.submittedAt, score: schema.responses.finalScore, level: schema.responses.finalLevel,
+    rid: schema.responses.id, at: schema.responses.submittedAt, source: schema.responses.source, batch: schema.responses.batch, score: schema.responses.finalScore, level: schema.responses.finalLevel,
     g1: schema.responses.guideI, atsEvent: schema.responses.atsEvent, atsRequires: schema.responses.atsRequires, i: schema.respondentIdentities,
   })
     .from(schema.responses)
@@ -51,13 +51,15 @@ export default async function ConfidentialPage({ params, searchParams }: { param
     .orderBy(asc(schema.respondentIdentities.workCenter), asc(schema.respondentIdentities.area), asc(schema.respondentIdentities.fullName), desc(schema.responses.submittedAt));
   // Filtros por centro de trabajo (evaluaciones generales) y fecha de respuesta: aplican a casos, indicadores, solicitudes y participantes
   const centros = [...new Set(allParticipants.flatMap((x) => x.i ? [x.i.workCenter] : []))].sort((a, b) => a.localeCompare(b, "es"));
-  const rows = allRows.filter((x) => matches(flt, x.i, x.r.submittedAt));
-  const others = allOthers.filter((x) => matches(flt, x.i, x.r.submittedAt));
-  const participants = allParticipants.filter((x) => matches(flt, x.i, x.at));
-  const filtered = !!(centro || desde || hasta);
+  // Aplicaciones (origen o lote + mes), las mismas de la página de la evaluación
+  const apps = [...new Set(allParticipants.map((x) => applicationOf({ ...x, submittedAt: x.at })))].sort();
+  const rows = allRows.filter((x) => matches(flt, x.i, x.r));
+  const others = allOthers.filter((x) => matches(flt, x.i, x.r));
+  const participants = allParticipants.filter((x) => matches(flt, x.i, { ...x, submittedAt: x.at }));
+  const filtered = isFiltered(flt);
   const path = `/admin/evaluaciones/${id}/confidencial`;
   const qs = (o: { estado?: string }) => {
-    const q = new URLSearchParams(Object.entries({ estado, centro, desde, hasta, ...o }).filter(([k, v]) => v && !(k === "estado" && v === "todos")));
+    const q = new URLSearchParams(Object.entries({ estado, centro, desde, hasta, app, req, ...o }).filter(([k, v]) => v && !(k === "estado" && v === "todos")));
     const str = q.toString();
     return str ? `${path}?${str}` : path;
   };
@@ -109,6 +111,17 @@ export default async function ConfidentialPage({ params, searchParams }: { param
                 {centros.map((c) => <option key={c} value={c}>{c}</option>)}
               </select>
             </>}
+            {apps.length > 1 && <>
+              <label htmlFor="app" className="text-sm text-gray-500">Aplicación</label>
+              <select id="app" name="app" defaultValue={app} className="input w-auto max-w-xs py-1 text-sm">
+                <option value="">Todas</option>
+                {app && !apps.includes(app) && <option value={app}>{app}</option>}
+                {apps.map((a) => <option key={a} value={a}>{a}</option>)}
+              </select>
+            </>}
+            <label className="flex items-center gap-1 text-sm text-gray-600">
+              <input type="checkbox" name="req" value="1" defaultChecked={!!req} /> Solo requieren valoración
+            </label>
             <label htmlFor="desde" className="text-sm text-gray-500">Respondió del</label>
             <input type="date" id="desde" name="desde" defaultValue={desde} max={hasta || undefined} className="input w-auto py-1 text-sm" />
             <label htmlFor="hasta" className="text-sm text-gray-500">al</label>
@@ -180,6 +193,7 @@ export default async function ConfidentialPage({ params, searchParams }: { param
           </tbody></table>
         </div>
       )}
+      {filtered && participants.length === 0 && <p className="card p-4 text-sm text-gray-600">Ninguna respuesta coincide con los filtros ({filterLabel(flt)}).</p>}
       {participants.length > 0 && (
         <details open className="card overflow-x-auto">
           <summary className="cursor-pointer px-4 py-3 font-semibold">Respuestas al cuestionario <span className="font-normal tabular-nums text-gray-500">{participants.length}</span>
