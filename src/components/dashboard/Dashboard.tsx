@@ -201,7 +201,7 @@ function DashboardInner({ evaluation: ev, records, previous, intervention, areaH
           {tab === "grupos" && <Grupos {...{ ev, g, dimensions, fRecs, fScores, minGroup, setOnly, maxDomain, goDomain }} />}
           {tab === "reactivos" && <Reactivos {...{ g, fRecs, itemMap, onOpen: setSheet, dom, setDom }} />}
           {tab === "guia1" && <GuiaI {...{ ev, fRecs, dimensions, minGroup, canSeeConfidential, ats: intervention.ats }} />}
-          {tab === "perfil" && <><Participation records={records} scores={scores} guide={ev.guide} areaHeadcount={areaHeadcount} minGroup={minGroup} />
+          {tab === "perfil" && <><Participation records={records} scores={scores} guide={ev.guide} areaHeadcount={areaHeadcount} minGroup={minGroup} onPick={(a) => { setOnly("departamento", a); go("resumen"); }} />
             <Panel title="Pirámide de edad por sexo" subtitle="Cuántos trabajadores hay en cada grupo de edad y cuántos están en riesgo alto"><AgePyramid recs={fRecs} scores={fScores} onPick={toggle} /></Panel>
             <Perfil {...{ dimensions, fRecs, filters, toggle }} /></>}
           {tab === "politicas" && <Policies recs={recommendPolicies({ guide: ev.guide, records: fRecs, scores: fScores, headcount: population ?? ev.headcount, kpis: computeKpis(kpiArgs()),
@@ -986,7 +986,7 @@ function Priority({ fRecs, fScores, areaHeadcount, headcount, total, minGroup, o
 }
 
 /* ================= Participación por área ================= */
-function Participation({ records, scores, guide, areaHeadcount, minGroup }: { records: Rec[]; scores: ScoreResult[]; guide: GuideId; areaHeadcount: Record<string, number>; minGroup: number }) {
+function Participation({ records, scores, guide, areaHeadcount, minGroup, onPick }: { records: Rec[]; scores: ScoreResult[]; guide: GuideId; areaHeadcount: Record<string, number>; minGroup: number; onPick: (area: string) => void }) {
   const areas = Object.keys(areaHeadcount);
   if (!areas.length) return (
     <div className="card mb-4 p-4 text-sm text-gray-600">Captura la <b>plantilla por área</b> en “Gestión preventiva” para ver la participación, el margen de error y la representatividad de cada área.</div>
@@ -1006,7 +1006,7 @@ function Participation({ records, scores, guide, areaHeadcount, minGroup }: { re
           <tbody className="divide-y divide-gray-100">
             {rows.map((r) => (
               <tr key={r.a}>
-                <td className="td text-ink">{r.a}</td>
+                <td className="td text-ink">{r.n ? <button type="button" className="text-left font-medium text-brand-700 hover:underline" title={`Ver los resultados solo de ${r.a}`} onClick={() => onPick(r.a)}>{r.a}</button> : r.a}</td>
                 <td className="td text-right tabular-nums">{r.plant}</td>
                 <td className="td text-right tabular-nums">{r.n}</td>
                 <td className="td"><div className="flex items-center gap-2"><div className="h-2.5 flex-1 rounded-full bg-gray-100"><div className="h-full rounded-full" style={{ width: `${Math.min(100, r.part)}%`, background: r.ok ? "var(--risk-0)" : "var(--lv-medio)" }} /></div><span className="w-12 text-right text-xs tabular-nums">{Math.round(r.part)}%</span></div></td>
@@ -1017,7 +1017,7 @@ function Participation({ records, scores, guide, areaHeadcount, minGroup }: { re
           </tbody>
         </table>
       </div>
-      <p className="mt-2 text-xs text-gray-500">Margen ±: incertidumbre de la calificación final promedio del área al 95%, con corrección por población finita.</p>
+      <p className="mt-2 text-xs text-gray-500">Haga clic en un área para ver sus resultados (se aplica el filtro de Área). Margen ±: incertidumbre de la calificación final promedio del área al 95%, con corrección por población finita.</p>
     </Panel>
   );
 }
