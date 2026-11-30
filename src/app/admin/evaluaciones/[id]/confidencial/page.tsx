@@ -10,7 +10,7 @@ import { updateAts } from "../../../gestion-actions";
 import { Drawer, Pill, SaveButton } from "@/components/ui/forms";
 import { applicationOf, folioOf } from "@/lib/results";
 import { LEVEL_LABEL, type Level } from "@/lib/nom035/guides";
-import { filterLabel, filterQuery, isFiltered, matches, readFilters } from "./filters";
+import { filterLabel, filterQuery, isFiltered, matches, readFilters, type FilterParams } from "./filters";
 
 const ATS_STATUS = {
   IDENTIFICADO: "Identificado", CANALIZADO: "Canalizado", EN_ATENCION: "En atención", ATENDIDO: "Atendido", NO_LOCALIZABLE: "No localizable (anónimo)",
@@ -19,12 +19,12 @@ const days = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)
 
 const ATS_TONE = { IDENTIFICADO: "red", CANALIZADO: "amber", EN_ATENCION: "blue", ATENDIDO: "green", NO_LOCALIZABLE: "gray" } as const;
 
-export default async function ConfidentialPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ estado?: string; centro?: string; desde?: string; hasta?: string; app?: string; req?: string }> }) {
+export default async function ConfidentialPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<FilterParams & { estado?: string }> }) {
   const { id } = await params;
   const sp = await searchParams;
   const estado = sp.estado ?? "todos";
   const flt = readFilters(sp);
-  const { centro, desde, hasta, app, req } = flt;
+  const { centro, desde, hasta, app, req, nombre } = flt;
   const s = await requireUser(["SUPERADMIN", "CONSULTOR"]);
   const ev = await db.query.evaluations.findFirst({ where: eq(schema.evaluations.id, id), with: { workplace: { with: { company: true } } } });
   if (!ev || !canSeeCompany(s, ev.workplace.companyId)) notFound();
@@ -53,13 +53,13 @@ export default async function ConfidentialPage({ params, searchParams }: { param
   const centros = [...new Set(allParticipants.flatMap((x) => x.i ? [x.i.workCenter] : []))].sort((a, b) => a.localeCompare(b, "es"));
   // Aplicaciones (origen o lote + mes), las mismas de la página de la evaluación
   const apps = [...new Set(allParticipants.map((x) => applicationOf({ ...x, submittedAt: x.at })))].sort();
-  const rows = allRows.filter((x) => matches(flt, x.i, x.r));
-  const others = allOthers.filter((x) => matches(flt, x.i, x.r));
+  const rows = allRows.filter((x) => matches(flt, x.i, x.r, x.c?.name));
+  const others = allOthers.filter((x) => matches(flt, x.i, x.r, x.c.name));
   const participants = allParticipants.filter((x) => matches(flt, x.i, { ...x, submittedAt: x.at }));
   const filtered = isFiltered(flt);
   const path = `/admin/evaluaciones/${id}/confidencial`;
   const qs = (o: { estado?: string }) => {
-    const q = new URLSearchParams(Object.entries({ estado, centro, desde, hasta, app, req, ...o }).filter(([k, v]) => v && !(k === "estado" && v === "todos")));
+    const q = new URLSearchParams(Object.entries({ estado, centro, desde, hasta, app, req, nombre, ...o }).filter(([k, v]) => v && !(k === "estado" && v === "todos")));
     const str = q.toString();
     return str ? `${path}?${str}` : path;
   };
@@ -104,6 +104,7 @@ export default async function ConfidentialPage({ params, searchParams }: { param
           <span className="ml-1 flex items-center"><Help id="g1.estados" /></span>
           <form className="ml-auto flex flex-wrap items-center gap-2" action={path}>
             {estado !== "todos" && <input type="hidden" name="estado" value={estado} />}
+            <input type="search" name="nombre" defaultValue={nombre} placeholder="Buscar trabajador, área o puesto" aria-label="Buscar trabajador por nombre, área o puesto" className="input w-56 py-1 text-sm" />
             {centros.length > 1 && <>
               <label htmlFor="centro" className="text-sm text-gray-500">Centro de trabajo</label>
               <select id="centro" name="centro" defaultValue={centro} className="input w-auto max-w-xs py-1 text-sm">

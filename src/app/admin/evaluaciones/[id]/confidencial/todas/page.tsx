@@ -7,12 +7,12 @@ import { audit, canSeeCompany, requireUser } from "@/lib/auth";
 import PrintButton from "@/components/PrintButton";
 import AutoPrint from "@/components/AutoPrint";
 import WorkerSheet from "../WorkerSheet";
-import { filterLabel, filterQuery, matches, readFilters } from "../filters";
+import { filterLabel, filterQuery, matches, readFilters, type FilterParams } from "../filters";
 
 export const dynamic = "force-dynamic";
 
 /** Todas las fichas confidenciales de la evaluación, una por hoja, para imprimirlas o guardarlas en un solo PDF. */
-export default async function AllWorkerSheets({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ centro?: string; desde?: string; hasta?: string; app?: string; req?: string }> }) {
+export default async function AllWorkerSheets({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<FilterParams> }) {
   const { id } = await params;
   const flt = readFilters(await searchParams);
   const label = filterLabel(flt);
