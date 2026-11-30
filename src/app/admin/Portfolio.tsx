@@ -1,5 +1,6 @@
 "use client";
 import Help from "@/components/ui/Help";
+import type { HelpId } from "@/lib/help";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { textMatch } from "@/lib/text";
@@ -18,23 +19,58 @@ const LV: Record<Level, [string, string]> = {
 };
 const RANK = ["NULO", "BAJO", "MEDIO", "ALTO", "MUY_ALTO"];
 type SortKey = "riesgo" | "nombre" | "alertas" | "avance" | "reciente";
+/** Filtro rápido de los recuadros de arriba: qué empresas aportan a cada cifra. */
+type Quick = "" | "respuestas" | "abiertas" | "ats" | "criticas";
+const QUICK: Record<Exclude<Quick, "">, { label: string; test: (r: PortfolioRow) => boolean }> = {
+  respuestas: { label: "con respuestas", test: (r) => r.respuestas > 0 },
+  abiertas: { label: "con capturas abiertas", test: (r) => r.openEvals > 0 },
+  ats: { label: "con casos de Guía I sin canalizar", test: (r) => r.atsPend > 0 },
+  criticas: { label: "con alertas críticas", test: (r) => r.alertsCrit > 0 },
+};
 
 export default function Portfolio({ rows, canEdit = false, canDelete = false }: { rows: PortfolioRow[]; canEdit?: boolean; canDelete?: boolean }) {
   const [q, setQ] = useState("");
   const [sector, setSector] = useState("");
   const [level, setLevel] = useState("");
   const [sort, setSort] = useState<SortKey>("riesgo");
+  const [quick, setQuick] = useState<Quick>("");
   const sectors = useMemo(() => [...new Set(rows.map((r) => r.sector).filter(Boolean) as string[])].sort(), [rows]);
   const shown = rows
-    .filter((r) => textMatch(q, r.name, r.rfc) && (!sector || r.sector === sector) && (!level || r.worstLevel === level || (level === "SIN" && !r.worstLevel)))
+    .filter((r) => textMatch(q, r.name, r.rfc) && (!quick || QUICK[quick].test(r)) && (!sector || r.sector === sector) && (!level || r.worstLevel === level || (level === "SIN" && !r.worstLevel)))
     .sort((a, b) => sort === "nombre" ? a.name.localeCompare(b.name, "es")
       : sort === "alertas" ? b.alertsCrit - a.alertsCrit || b.alertsTotal - a.alertsTotal
       : sort === "avance" ? (a.avance ?? 101) - (b.avance ?? 101)
       : sort === "reciente" ? (b.latest?.date ?? "").localeCompare(a.latest?.date ?? "")
       : RANK.indexOf(b.worstLevel ?? "") - RANK.indexOf(a.worstLevel ?? "") || (b.hiPct ?? -1) - (a.hiPct ?? -1));
   const levels = RANK.filter((l) => rows.some((r) => r.worstLevel === l));
+  const sum = (f: (r: PortfolioRow) => number) => rows.reduce((t, r) => t + f(r), 0);
+  const crit = sum((r) => r.alertsCrit), ats = sum((r) => r.atsPend);
+  const tiles: { k: Quick; label: string; value: string | number; desc: string; tone: string; help: HelpId }[] = [
+    { k: "", label: "Empresas", value: rows.length, desc: `${sum((r) => r.centros)} centros de trabajo`, tone: "", help: "cartera.empresas" },
+    { k: "respuestas", label: "Respuestas", value: sum((r) => r.respuestas).toLocaleString("es-MX"), desc: "en la última evaluación de cada centro", tone: "", help: "cartera.respuestas" },
+    { k: "abiertas", label: "Capturas abiertas", value: sum((r) => r.openEvals), desc: "evaluaciones recibiendo respuestas", tone: "", help: "cartera.capturas" },
+    { k: "ats", label: "Guía I sin canalizar", value: ats, desc: "casos que requieren valoración", tone: ats ? "text-red-600" : "", help: "cartera.guia1" },
+    { k: "criticas", label: "Alertas críticas", value: crit, desc: "requieren atención hoy", tone: crit ? "text-red-600" : "", help: "cartera.criticas" },
+  ];
 
-  return (
+  return (<>
+    <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
+      {tiles.map((t) => {
+        return (
+          <div key={t.label} className={`card relative p-4 transition ${t.k && quick === t.k ? "ring-2 ring-brand-600" : "hover:border-brand-600"}`}>
+            <div className="flex items-center justify-between gap-1 text-xs font-medium text-gray-500">
+              {/* El botón cubre todo el recuadro; la ayuda queda encima para seguir funcionando */}
+              <button type="button" onClick={() => setQuick(t.k && quick !== t.k ? t.k : "")} aria-pressed={t.k ? quick === t.k : undefined}
+                title={t.k ? (quick === t.k ? "Quitar filtro" : `Ver solo empresas ${QUICK[t.k as Exclude<Quick, "">].label}`) : "Ver todas las empresas"}
+                className="text-left after:absolute after:inset-0 after:content-['']">{t.label}</button>
+              <span className="relative z-10"><Help id={t.help} /></span>
+            </div>
+            <div className={`mt-1 text-2xl font-semibold tabular-nums text-ink ${t.tone}`}>{t.value}</div>
+            <div className="text-[11px] text-gray-500">{t.k && quick === t.k ? "Filtrando la tabla · clic para quitar" : t.desc}</div>
+          </div>
+        );
+      })}
+    </div>
     <section className="card overflow-hidden p-0">
       <div className="flex flex-wrap items-center gap-3 border-b border-line p-4">
         <input className="input max-w-xs" placeholder="Buscar empresa o RFC…" value={q} onChange={(e) => setQ(e.target.value)} />
@@ -59,6 +95,12 @@ export default function Portfolio({ rows, canEdit = false, canDelete = false }: 
         </label>
         <Help id="cartera.tabla" />
       </div>
+      {quick && (
+        <div className="flex flex-wrap items-center gap-2 border-b border-line bg-brand-50 px-4 py-2 text-sm text-brand-700">
+          Mostrando solo empresas {QUICK[quick].label} ({shown.length})
+          <button type="button" onClick={() => setQuick("")} className="font-medium underline">Ver todas</button>
+        </div>
+      )}
       <div className="overflow-x-auto">
         <table className="w-full min-w-[1080px]">
           <thead className="border-b border-line bg-surface-2"><tr>
@@ -110,5 +152,5 @@ export default function Portfolio({ rows, canEdit = false, canDelete = false }: 
       </div>
       <p className="border-t border-line px-4 py-2 text-xs text-gray-500">Último resultado: el nivel más alto entre las evaluaciones más recientes de los centros de la empresa (con al menos 5 respuestas). Alto+: % de trabajadores en nivel alto o muy alto.</p>
     </section>
-  );
+  </>);
 }
