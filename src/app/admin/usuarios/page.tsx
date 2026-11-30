@@ -4,6 +4,7 @@ import { and, asc, desc, eq, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { requireUser } from "@/lib/auth";
 import { createUser, toggleUser, updateUser } from "../actions";
+import { textMatch } from "@/lib/text";
 
 export const dynamic = "force-dynamic";
 
@@ -13,12 +14,14 @@ const fmt = (d: Date) => d.toLocaleString("es-MX", { timeZone: "America/Mexico_C
 const ROLE_HELP = "Administrador: todo, incluidos usuarios y eliminaciones. Consultor: clientes, evaluaciones, análisis y seguimiento; no administra usuarios. Cliente: solo consulta los resultados agregados de su empresa. Cliente de prueba: igual que Cliente, pero sin imprimir ni descargar PDF, Excel, Word o CSV.";
 
 /** Solo administradores: el consultor no ve esta página ni puede dar de alta o editar usuarios. */
-export default async function UsersPage({ searchParams }: { searchParams: Promise<{ edit?: string; error?: string; ok?: string }> }) {
+export default async function UsersPage({ searchParams }: { searchParams: Promise<{ edit?: string; error?: string; ok?: string; q?: string }> }) {
   const s = await requireUser(["SUPERADMIN"]);
   const q = await searchParams;
   const users = await db.query.users.findMany({ with: { company: true }, orderBy: [asc(schema.users.name)] });
   // Las empresas demo nunca se asignan a usuarios
   const companies = await db.query.companies.findMany({ where: eq(schema.companies.demo, false), orderBy: [asc(schema.companies.name)] });
+  const text = (q.q ?? "").trim().slice(0, 100);
+  const shown = users.filter((u) => textMatch(text, u.name, u.email, u.company?.name, ROLE_LABEL[u.role]));
   const editing = q.edit ? users.find((u) => u.id === q.edit) : undefined;
   // Cada inicio de sesión queda en la bitácora (action = "login")
   const logins = await db.select({ uid: schema.auditLogs.userId, n: sql<number>`count(*)::int`, last: sql<Date>`max(${schema.auditLogs.createdAt})` })
@@ -41,10 +44,16 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
 
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="card overflow-x-auto lg:col-span-2">
+          <form action="/admin/usuarios" role="search" className="flex flex-wrap items-center gap-2 border-b border-line p-3">
+            <input type="search" name="q" defaultValue={text} placeholder="Buscar por nombre, correo, empresa o rol" aria-label="Buscar usuario" className="input max-w-sm flex-1 py-1.5 text-sm" />
+            <button className="btn-secondary py-1.5 text-sm">Buscar</button>
+            {text && <Link href="/admin/usuarios" className="text-sm font-medium text-brand-700 hover:underline">Quitar</Link>}
+            <span className="ml-auto text-xs text-gray-500">{shown.length} de {users.length} usuarios</span>
+          </form>
           <table className="w-full">
             <thead className="border-b border-gray-100"><tr><th className="th">Nombre</th><th className="th">Rol</th><th className="th">Empresa</th><th className="th text-right">Accesos</th><th className="th"></th></tr></thead>
             <tbody className="divide-y divide-gray-100">
-              {users.map((u) => (
+              {shown.map((u) => (
                 <tr key={u.id} className={`${u.active ? "" : "opacity-50"} ${editing?.id === u.id ? "bg-brand-50" : ""}`}>
                   <td className="td"><div className="font-medium">{u.name}{u.id === s.uid && <span className="ml-1.5 text-xs font-normal text-gray-400">(tú)</span>}</div><div className="text-xs text-gray-500">{u.email}</div></td>
                   <td className="td">{ROLE_LABEL[u.role]}{!u.active && <div className="text-xs text-gray-500">Inactivo</div>}</td>
@@ -56,7 +65,7 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
                   })()}</td>
                   <td className="td">
                     <div className="flex items-center justify-end gap-3">
-                      <Link href={`/admin/usuarios?edit=${u.id}`} className="text-sm font-medium text-brand-700 hover:underline">Editar</Link>
+                      <Link href={`/admin/usuarios?edit=${u.id}${text ? `&q=${encodeURIComponent(text)}` : ""}`} className="text-sm font-medium text-brand-700 hover:underline">Editar</Link>
                       {u.id !== s.uid && (
                         <form action={toggleUser}><input type="hidden" name="id" value={u.id} />
                           <button className="text-sm text-gray-600 hover:underline">{u.active ? "Desactivar" : "Activar"}</button></form>)}

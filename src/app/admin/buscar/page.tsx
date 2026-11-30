@@ -5,14 +5,14 @@ import { audit, canEdit, isClient, requireUser } from "@/lib/auth";
 import { LevelBadge } from "@/components/Level";
 import { folioOf } from "@/lib/results";
 import type { Level } from "@/lib/nom035/guides";
+import { searchTerms } from "@/lib/text";
 
 export const dynamic = "force-dynamic";
 
 const LIMIT = 100;
 const STATUS = { BORRADOR: "Borrador", ABIERTA: "Abierta", CERRADA: "Cerrada" } as const;
 
-/** Minúsculas y sin acentos, igual que fold() en SQL, para buscar "Pérez" escribiendo "perez". */
-const norm = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+/** Minúsculas y sin acentos en SQL, igual que norm() en @/lib/text. */
 const fold = (v: SQL) => sql`translate(lower(${v}), 'áéíóúüñàèìòùâêîôû', 'aeiouunaeiouaeiou')`;
 /** Cada palabra buscada debe aparecer en alguno de los campos (en cualquier orden). */
 function allTerms(terms: string[], ...cols: SQL[]) {
@@ -23,7 +23,7 @@ function allTerms(terms: string[], ...cols: SQL[]) {
 export default async function SearchPage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
   const s = await requireUser();
   const q = ((await searchParams).q ?? "").trim().slice(0, 100);
-  const terms = norm(q).split(/\s+/).filter(Boolean);
+  const terms = searchTerms(q);
   // Los nombres de los trabajadores son confidenciales: solo administradores y consultores
   const workersAllowed = canEdit(s);
 

@@ -1,4 +1,5 @@
 import { applicationOf } from "@/lib/results";
+import { textMatch } from "@/lib/text";
 
 /** Filtros compartidos por Seguimiento confidencial y la impresión masiva de fichas. */
 export type SheetFilters = { centro: string; desde: string; hasta: string; app: string; req: string; nombre: string };
@@ -22,16 +23,10 @@ export const isFiltered = (f: SheetFilters) => Object.values(f).some(Boolean);
 /** Día de respuesta en hora de México (YYYY-MM-DD), para comparar con los campos de fecha. */
 const dayOf = (d: Date) => d.toLocaleDateString("en-CA", { timeZone: "America/Mexico_City" });
 
-/** Minúsculas y sin acentos: "perez" encuentra a "Pérez". */
-const norm = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
-
 /** `name`: nombre dejado al pedir atención, para quien no tiene ficha de identificación. */
 export function matches(f: SheetFilters, i: FilterIdentity | null, r: FilterResponse, name?: string | null) {
   if (f.centro && i?.workCenter !== f.centro) return false;
-  if (f.nombre) {
-    const hay = norm([i?.fullName, i?.area, i?.position, name].filter(Boolean).join(" "));
-    if (!norm(f.nombre).split(/\s+/).every((t) => hay.includes(t))) return false;
-  }
+  if (!textMatch(f.nombre, i?.fullName, i?.area, i?.position, name)) return false;
   if (f.req && !r.atsRequires) return false;
   if (f.app && applicationOf(r) !== f.app) return false;
   if (!f.desde && !f.hasta) return true;

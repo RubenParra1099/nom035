@@ -2,6 +2,7 @@
 import Help from "@/components/ui/Help";
 import Link from "next/link";
 import { useMemo, useState } from "react";
+import { textMatch } from "@/lib/text";
 import { LEVEL_LABEL, type Level } from "@/lib/nom035/guides";
 import CompanyActions from "@/components/CompanyActions";
 
@@ -24,9 +25,8 @@ export default function Portfolio({ rows, canEdit = false, canDelete = false }: 
   const [level, setLevel] = useState("");
   const [sort, setSort] = useState<SortKey>("riesgo");
   const sectors = useMemo(() => [...new Set(rows.map((r) => r.sector).filter(Boolean) as string[])].sort(), [rows]);
-  const t = q.trim().toLowerCase();
   const shown = rows
-    .filter((r) => (!t || r.name.toLowerCase().includes(t) || (r.rfc ?? "").toLowerCase().includes(t)) && (!sector || r.sector === sector) && (!level || r.worstLevel === level || (level === "SIN" && !r.worstLevel)))
+    .filter((r) => textMatch(q, r.name, r.rfc) && (!sector || r.sector === sector) && (!level || r.worstLevel === level || (level === "SIN" && !r.worstLevel)))
     .sort((a, b) => sort === "nombre" ? a.name.localeCompare(b.name, "es")
       : sort === "alertas" ? b.alertsCrit - a.alertsCrit || b.alertsTotal - a.alertsTotal
       : sort === "avance" ? (a.avance ?? 101) - (b.avance ?? 101)

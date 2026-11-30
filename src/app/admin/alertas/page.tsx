@@ -2,6 +2,7 @@ import Help from "@/components/ui/Help";
 import Link from "next/link";
 import { requireUser } from "@/lib/auth";
 import { getAlerts, type Alert } from "@/lib/alerts";
+import { textMatch } from "@/lib/text";
 
 export const dynamic = "force-dynamic";
 
@@ -12,19 +13,21 @@ const SEV: Record<Alert["severity"], { label: string; bg: string; fg: string; de
 };
 const KIND: Record<Alert["kind"], string> = { ATS: "Guía I", ACCION: "Programa de intervención", QUEJA: "Buzón de quejas", KPI: "Indicadores", MUESTRA: "Captura" };
 
-export default async function AlertsPage({ searchParams }: { searchParams: Promise<{ sev?: string; empresa?: string; tipo?: string }> }) {
+export default async function AlertsPage({ searchParams }: { searchParams: Promise<{ sev?: string; empresa?: string; tipo?: string; q?: string }> }) {
   const s = await requireUser();
   const q = await searchParams;
   const all = await getAlerts(s);
   const companies = [...new Set(all.map((a) => a.company))].sort((a, b) => a.localeCompare(b, "es"));
-  const alerts = all.filter((a) => (!q.sev || a.severity === q.sev) && (!q.empresa || a.company === q.empresa) && (!q.tipo || a.kind === q.tipo));
+  const text = (q.q ?? "").trim().slice(0, 100);
+  const byText = (a: Alert) => textMatch(text, a.title, a.detail, a.company, a.workplace, KIND[a.kind]);
+  const alerts = all.filter((a) => (!q.sev || a.severity === q.sev) && (!q.empresa || a.company === q.empresa) && (!q.tipo || a.kind === q.tipo) && byText(a));
   const link = (patch: Record<string, string | undefined>) => {
-    const p = new URLSearchParams(Object.entries({ sev: q.sev, empresa: q.empresa, tipo: q.tipo, ...patch }).filter(([, v]) => v) as [string, string][]);
+    const p = new URLSearchParams(Object.entries({ q: text, sev: q.sev, empresa: q.empresa, tipo: q.tipo, ...patch }).filter(([, v]) => v) as [string, string][]);
     return `/admin/alertas${p.toString() ? `?${p}` : ""}`;
   };
-  const filtered = !!(q.sev || q.empresa || q.tipo);
+  const filtered = !!(q.sev || q.empresa || q.tipo || text);
   const groups = (["CRITICA", "ALTA", "MEDIA"] as const).map((sev) => ({ sev, list: alerts.filter((a) => a.severity === sev) }));
-  const counts = (["CRITICA", "ALTA", "MEDIA"] as const).map((sev) => all.filter((a) => (!q.empresa || a.company === q.empresa) && (!q.tipo || a.kind === q.tipo) && a.severity === sev).length);
+  const counts = (["CRITICA", "ALTA", "MEDIA"] as const).map((sev) => all.filter((a) => (!q.empresa || a.company === q.empresa) && (!q.tipo || a.kind === q.tipo) && byText(a) && a.severity === sev).length);
   return (
     <div className="space-y-6">
       <div>
@@ -43,6 +46,8 @@ export default async function AlertsPage({ searchParams }: { searchParams: Promi
       {all.length > 0 && (
         <form className="card flex flex-wrap items-end gap-3 p-4" action="/admin/alertas">
           {q.sev && <input type="hidden" name="sev" value={q.sev} />}
+          <label className="text-sm"><span className="label">Buscar</span>
+            <input type="search" name="q" defaultValue={text} placeholder="Empresa, centro, evaluación, acción…" className="input w-72" /></label>
           <label className="text-sm"><span className="label">Empresa</span>
             <select name="empresa" defaultValue={q.empresa ?? ""} className="input w-64"><option value="">Todas</option>{companies.map((c) => <option key={c}>{c}</option>)}</select></label>
           <label className="text-sm"><span className="label">Tipo</span>

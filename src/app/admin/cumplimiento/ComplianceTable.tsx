@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useMemo, useState } from "react";
+import { textMatch } from "@/lib/text";
 import type { CheckStatus } from "@/lib/nom035/compliance";
 
 type Row = {
@@ -17,7 +18,7 @@ const SORTS = { index: "Índice (menor primero)", fines: "Exposición (mayor pri
 export default function ComplianceTable({ rows }: { rows: Row[] }) {
   const [q, setQ] = useState("");
   const [sort, setSort] = useState<keyof typeof SORTS>("index");
-  const shown = useMemo(() => rows.filter((r) => !q || `${r.company} ${r.workplace}`.toLowerCase().includes(q.toLowerCase()))
+  const shown = useMemo(() => rows.filter((r) => textMatch(q, r.company, r.workplace))
     .sort((a, b) => sort === "company" ? a.company.localeCompare(b.company, "es") || a.workplace.localeCompare(b.workplace, "es")
       : sort === "fines" ? b.fines.max - a.fines.max : (a.index ?? 101) - (b.index ?? 101)), [rows, q, sort]);
   return (
