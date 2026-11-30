@@ -69,12 +69,17 @@ export default function Portfolio({ rows, canEdit = false, canDelete = false }: 
             {shown.map((r) => (
               <tr key={r.id} className="hover:bg-gray-50">
                 <td className="td"><Link href={`/admin/empresas/${r.id}`} className="font-semibold text-brand-700 hover:underline">{r.name}</Link>
-                  <div className="text-xs text-gray-500">{[r.sector ?? "Giro sin especificar", r.rfc].filter(Boolean).join(" · ")}</div></td>
+                  <div className="text-xs text-gray-500">
+                    {r.sector ? <button type="button" onClick={() => setSector(sector === r.sector ? "" : r.sector!)} title="Filtrar por este giro"
+                      className={`hover:text-brand-700 hover:underline ${sector === r.sector ? "font-semibold text-brand-700" : ""}`}>{r.sector}</button> : "Giro sin especificar"}
+                    {r.rfc && <> · {r.rfc}</>}
+                  </div></td>
                 <td className="td text-sm text-gray-700">{r.centros}<div className="text-xs text-gray-500">{r.trabajadores.toLocaleString("es-MX")} trab.</div></td>
                 <td className="td">
                   {r.worstLevel ? (
                     <div className="flex items-center gap-2">
-                      <span className="rounded-full px-2 py-0.5 text-[11px] font-semibold" style={{ background: LV[r.worstLevel as Level][0], color: LV[r.worstLevel as Level][1] }}>{LEVEL_LABEL[r.worstLevel as Level]}</span>
+                      <button type="button" onClick={() => setLevel(level === r.worstLevel ? "" : r.worstLevel!)} title="Filtrar por este nivel"
+                        className="rounded-full px-2 py-0.5 text-[11px] font-semibold hover:ring-1 hover:ring-brand-600" style={{ background: LV[r.worstLevel as Level][0], color: LV[r.worstLevel as Level][1] }}>{LEVEL_LABEL[r.worstLevel as Level]}</button>
                       <span className="text-sm tabular-nums text-ink">{r.meanFinal?.toFixed(1)}</span>
                     </div>
                   ) : <span className="text-sm text-gray-400">{r.latest ? "Sin datos suficientes" : "Sin evaluaciones"}</span>}

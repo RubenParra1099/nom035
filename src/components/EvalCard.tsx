@@ -24,8 +24,14 @@ export type EvalCardData = {
   workplaceId: string; responses: number; target: number | null; level: Level | null; mean: number | null; atsCases: number;
 };
 
-/** Tarjeta de una evaluación con acceso directo a sus módulos, en el orden en que se trabajan. */
-export default function EvalCard({ ev, canSeeConfidential }: { ev: EvalCardData; canSeeConfidential: boolean }) {
+/** Filtros que aplican las etiquetas de la tarjeta (guía: "1" | "2" | "3"; estado: BORRADOR | ABIERTA | CERRADA). */
+export type EvalTagFilter = { guia?: string; estado?: string };
+
+/**
+ * Tarjeta de una evaluación con acceso directo a sus módulos, en el orden en que se trabajan.
+ * Con `filterHref`, sus etiquetas son enlaces que filtran la lista por esa guía o estado.
+ */
+export default function EvalCard({ ev, canSeeConfidential, filterHref }: { ev: EvalCardData; canSeeConfidential: boolean; filterHref?: (f: EvalTagFilter) => string }) {
   const base = `/admin/evaluaciones/${ev.id}`;
   const mods: { k: keyof typeof ICONS; title: string; desc: string; href: string }[] = [
     { k: "evaluacion", title: "Evaluación", desc: "Enlace, código QR, estado e importación de Excel", href: base },
@@ -37,6 +43,12 @@ export default function EvalCard({ ev, canSeeConfidential }: { ev: EvalCardData;
   ];
   const pct = ev.target ? Math.min(100, Math.round((ev.responses / ev.target) * 100)) : null;
   const [statusLabel, statusCls] = STATUS[ev.status] ?? [ev.status, "bg-gray-100 text-gray-700"];
+  const Tag = ({ f, cls, children }: { f: EvalTagFilter; cls: string; children: React.ReactNode }) => {
+    const c = `rounded-full px-2 py-0.5 text-[11px] font-medium ${cls}`;
+    return filterHref
+      ? <Link href={filterHref(f)} title="Filtrar por esta etiqueta" className={`${c} hover:ring-1 hover:ring-brand-600`}>{children}</Link>
+      : <span className={c}>{children}</span>;
+  };
 
   return (
     <div className="rounded-xl border border-line bg-surface-2 p-4">
@@ -44,9 +56,9 @@ export default function EvalCard({ ev, canSeeConfidential }: { ev: EvalCardData;
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <Link href={base} className="text-base font-semibold text-ink hover:text-brand-700 hover:underline">{ev.name}</Link>
-            <span className="rounded-full bg-gray-100 px-2 py-0.5 text-[11px] font-medium text-gray-700">{ev.guide === "GUIA_III" ? "Guía III · 72" : "Guía II · 46"}</span>
-            {ev.includeGuideI && <span className="rounded-full bg-gray-100 px-2 py-0.5 text-[11px] font-medium text-gray-700">+ Guía I</span>}
-            <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${statusCls}`}>{statusLabel}</span>
+            <Tag f={{ guia: ev.guide === "GUIA_III" ? "3" : "2" }} cls="bg-gray-100 text-gray-700">{ev.guide === "GUIA_III" ? "Guía III · 72" : "Guía II · 46"}</Tag>
+            {ev.includeGuideI && <Tag f={{ guia: "1" }} cls="bg-gray-100 text-gray-700">+ Guía I</Tag>}
+            <Tag f={{ estado: ev.status }} cls={statusCls}>{statusLabel}</Tag>
           </div>
           <p className="mt-0.5 text-xs text-gray-500">Creada el {ev.createdAt.toLocaleDateString("es-MX", { day: "numeric", month: "long", year: "numeric" })}</p>
         </div>

@@ -26,7 +26,7 @@ const TABS: { id: Tab; label: string }[] = [
 ];
 
 export default async function CompanyPage({ params, searchParams }: {
-  params: Promise<{ id: string }>; searchParams: Promise<{ centro?: string; tab?: string; nuevo?: string; creado?: string; guia?: string }>;
+  params: Promise<{ id: string }>; searchParams: Promise<{ centro?: string; tab?: string; nuevo?: string; creado?: string; guia?: string; estado?: string }>;
 }) {
   const { id } = await params;
   const q = await searchParams;
@@ -49,10 +49,14 @@ export default async function CompanyPage({ params, searchParams }: {
   const focus = wps.find((w) => w.id === q.centro);
   // Filtro por guía de la pestaña Evaluaciones; la Guía I se aplica como complemento de la II o la III
   const guia = q.guia === "1" || q.guia === "2" || q.guia === "3" ? q.guia : "";
+  const estado = q.estado === "BORRADOR" || q.estado === "ABIERTA" || q.estado === "CERRADA" ? q.estado : "";
   const byGuide = (e: (typeof all)[number]["evaluations"][number]) =>
-    !guia || (guia === "1" ? e.includeGuideI : e.guide === (guia === "2" ? "GUIA_II" : "GUIA_III"));
-  const evalsHref = (centro: string | undefined, g: string) =>
-    `${base}?${new URLSearchParams({ tab: "evaluaciones", ...(centro ? { centro } : {}), ...(g ? { guia: g } : {}) })}`;
+    (!guia || (guia === "1" ? e.includeGuideI : e.guide === (guia === "2" ? "GUIA_II" : "GUIA_III"))) && (!estado || e.status === estado);
+  const evalsHref = (centro: string | undefined, f: { guia?: string; estado?: string } = {}) => {
+    const g = f.guia ?? guia, st = f.estado ?? estado;
+    return `${base}?${new URLSearchParams({ tab: "evaluaciones", ...(centro ? { centro } : {}), ...(g ? { guia: g } : {}), ...(st ? { estado: st } : {}) })}`;
+  };
+  const filtered = !!(guia || estado);
 
   const evalIds = all.flatMap((x) => x.evaluations.map((e) => e.id));
   const counts = evalIds.length
@@ -65,7 +69,7 @@ export default async function CompanyPage({ params, searchParams }: {
   const latest = (w: (typeof wps)[number]) => [...w.evaluations].sort((a, b) => +b.createdAt - +a.createdAt)[0];
   const card = (w: (typeof wps)[number], e: (typeof wps)[number]["evaluations"][number]) => {
     const st = statOf(e.id); const enough = (st?.n ?? 0) >= 5; const N = e.headcount ?? w.headcount;
-    return <EvalCard key={e.id} canSeeConfidential={!isClient(s)} ev={{
+    return <EvalCard key={e.id} canSeeConfidential={!isClient(s)} filterHref={(f) => evalsHref(focus?.id, f)} ev={{
       id: e.id, name: e.name, guide: e.guide, includeGuideI: e.includeGuideI, status: e.status, createdAt: e.createdAt, workplaceId: w.id,
       responses: st?.n ?? 0, target: e.guide === "GUIA_III" ? sampleSize(N) : N || null,
       mean: enough ? st!.mean : null, level: enough ? levelFor(st!.mean, GUIDES[e.guide].finalCuts) : null, atsCases: st?.ats ?? 0,
@@ -238,12 +242,22 @@ export default async function CompanyPage({ params, searchParams }: {
       {tab === "evaluaciones" && (
         <div className="space-y-6">
           {hasEval && (
-            <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Filtrar por guía">
-              <span className="text-sm text-gray-500">Guía:</span>
-              {([["", "Todas"], ["1", "Guía I"], ["2", "Guía II"], ["3", "Guía III"]] as const).map(([g, l]) => (
-                <Link key={l} href={evalsHref(focus?.id, g)} aria-current={guia === g ? "true" : undefined}
-                  className={`rounded-full border px-3 py-1 text-xs font-medium transition ${guia === g ? "border-brand-600 bg-brand-50 text-brand-700" : "border-line text-gray-600 hover:bg-gray-100"}`}>{l}</Link>
-              ))}
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+              <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Filtrar por guía">
+                <span className="text-sm text-gray-500">Guía:</span>
+                {([["", "Todas"], ["1", "Guía I"], ["2", "Guía II"], ["3", "Guía III"]] as const).map(([g, l]) => (
+                  <Link key={l} href={evalsHref(focus?.id, { guia: g })} aria-current={guia === g ? "true" : undefined}
+                    className={`rounded-full border px-3 py-1 text-xs font-medium transition ${guia === g ? "border-brand-600 bg-brand-50 text-brand-700" : "border-line text-gray-600 hover:bg-gray-100"}`}>{l}</Link>
+                ))}
+              </div>
+              <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Filtrar por estado">
+                <span className="text-sm text-gray-500">Estado:</span>
+                {([["", "Todos"], ["ABIERTA", "Abierta"], ["CERRADA", "Cerrada"], ["BORRADOR", "Borrador"]] as const).map(([st, l]) => (
+                  <Link key={l} href={evalsHref(focus?.id, { estado: st })} aria-current={estado === st ? "true" : undefined}
+                    className={`rounded-full border px-3 py-1 text-xs font-medium transition ${estado === st ? "border-brand-600 bg-brand-50 text-brand-700" : "border-line text-gray-600 hover:bg-gray-100"}`}>{l}</Link>
+                ))}
+              </div>
+              {filtered && <Link href={evalsHref(focus?.id, { guia: "", estado: "" })} className="text-xs font-medium text-brand-700 hover:underline">Quitar filtros</Link>}
             </div>
           )}
           {!focus && (general?.evaluations.length || (edit && wps.length > 0)) ? (
@@ -253,10 +267,10 @@ export default async function CompanyPage({ params, searchParams }: {
                 {edit && <Link href={`${base}/nueva-evaluacion`} className="btn-primary">+ Nueva evaluación general</Link>}
               </div>
               {general && [...general.evaluations].filter(byGuide).sort((a, b) => +b.createdAt - +a.createdAt).map((e) => card(general, e))}
-              {!general?.evaluations.some(byGuide) && <div className="rounded-xl border border-dashed border-gray-300 p-6 text-center text-sm text-gray-500">{general?.evaluations.length ? "Ninguna evaluación general usa esta guía." : "Aún no hay evaluaciones generales."}</div>}
+              {!general?.evaluations.some(byGuide) && <div className="rounded-xl border border-dashed border-gray-300 p-6 text-center text-sm text-gray-500">{general?.evaluations.length ? "Ninguna evaluación general coincide con los filtros." : "Aún no hay evaluaciones generales."}</div>}
             </section>
           ) : null}
-          {focus && <p className="text-sm text-gray-600">Mostrando <b>{focus.name}</b>. <Link href={evalsHref(undefined, guia)} className="font-medium text-brand-700 hover:underline">Ver todos los centros</Link></p>}
+          {focus && <p className="text-sm text-gray-600">Mostrando <b>{focus.name}</b>. <Link href={evalsHref(undefined)} className="font-medium text-brand-700 hover:underline">Ver todos los centros</Link></p>}
           {(focus ? [focus] : wps).map((w) => (
             <section key={w.id} className="space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -264,7 +278,7 @@ export default async function CompanyPage({ params, searchParams }: {
                 {edit && <Link href={`/admin/centros/${w.id}/nueva-evaluacion`} className="btn-primary">+ Nueva evaluación</Link>}
               </div>
               {[...w.evaluations].filter(byGuide).sort((a, b) => +b.createdAt - +a.createdAt).map((e) => card(w, e))}
-              {!w.evaluations.some(byGuide) && <div className="rounded-xl border border-dashed border-gray-300 p-6 text-center text-sm text-gray-500">{w.evaluations.length ? "Este centro no tiene evaluaciones con esta guía." : "Este centro aún no tiene evaluaciones."}</div>}
+              {!w.evaluations.some(byGuide) && <div className="rounded-xl border border-dashed border-gray-300 p-6 text-center text-sm text-gray-500">{w.evaluations.length ? "Este centro no tiene evaluaciones que coincidan con los filtros." : "Este centro aún no tiene evaluaciones."}</div>}
             </section>
           ))}
           {!wps.length && <p className="text-sm text-gray-500">Primero capture la <Link className="font-medium text-brand-700 hover:underline" href={`${base}?tab=estructura`}>estructura</Link>.</p>}
