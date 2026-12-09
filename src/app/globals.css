@@ -168,6 +168,9 @@ body { font-feature-settings: "cv11", "ss01"; }
   .card.print-break { break-inside: auto; }
   .print-break > :first-child { break-after: avoid; }
   .print-break :is(button, li) { break-inside: avoid; }
+  /* Las tablas y gráficas con ancho mínimo para pantalla (min-w-[…]) se ajustan a la hoja: si no, se cortan a la derecha */
+  [class*="min-w-["] { min-width: 0 !important; }
+  .overflow-x-auto { overflow: visible !important; }
   /* Tarjetas más compactas en papel */
   html:not(:has(.report-paper)) .card:is(.p-4, .p-5) { padding: .75rem .9rem; }
   tr, li, svg, figure, article { break-inside: avoid; }
