@@ -150,6 +150,8 @@ body { font-feature-settings: "cv11", "ss01"; }
   .card { box-shadow: none; break-inside: avoid; }
   /* Tarjetas con tablas o con otras tarjetas dentro pueden seguir en la página siguiente: si no, saltan completas y dejan hojas casi vacías */
   .card:has(table), .card:has(.card) { break-inside: auto; }
+  /* Tarjetas con tabla corta que deben ir completas (si no, el título queda solo al pie de la hoja) */
+  .card.print-keep, .card.print-keep:has(table) { break-inside: avoid; }
   tr, li, svg, figure, article { break-inside: avoid; }
   h1, h2, h3 { break-after: avoid; }
 

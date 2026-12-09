@@ -24,26 +24,34 @@ export function Waterfall({ prevName, prevFinal, nowFinal, deltas }: {
   const lo = Math.max(0, Math.floor((Math.min(...vals) - span * 0.6) / step) * step);
   const max = Math.ceil((Math.max(...vals) + span * 0.15) / step) * step;
   for (const r of rows) if (r.kind === "total") r.from = lo;
-  const LW = 230, W = 760, rh = 30, H = rows.length * rh + 30;
+  const LW = 230, W = 760;
   const x = (v: number) => LW + ((v - lo) / (max - lo)) * (W - LW - 70);
   const ticks: number[] = []; for (let t = lo; t <= max; t += step * Math.ceil((max - lo) / step / 6)) ticks.push(t);
-  return (
-    <div className="overflow-x-auto">
-      <svg viewBox={`0 0 ${W} ${H}`} className="w-full min-w-[620px]" role="img" aria-label="Cascada de la calificación final entre periodos">
+  // rh: alto de cada fila. En papel se usa una versión más baja para que la hoja no se quede a medias
+  const chart = (rh: number, className: string) => {
+    const H = rows.length * rh + 30;
+    return (
+      <svg viewBox={`0 0 ${W} ${H}`} className={className} role="img" aria-label="Cascada de la calificación final entre periodos">
         {ticks.map((t) => <g key={t}><line x1={x(t)} x2={x(t)} y1={0} y2={H - 22} style={{ stroke: T.line }} /><text x={x(t)} y={H - 6} fontSize={10} textAnchor="middle" style={txt()}>{t}</text></g>)}
         {rows.map((r, i) => {
           const y = i * rh + 4, a = Math.min(r.from, r.to), b = Math.max(r.from, r.to);
           const color = r.kind === "total" ? T.ink2 : r.kind === "up" ? T.up : T.down;
           return (
             <g key={r.label + i} onMouseMove={(e) => show(e, r.kind === "total" ? <><b>{r.label}</b>: {fmt1(r.to)} pts</> : <><b>{r.label}</b><br />{r.delta! > 0 ? "Aumentó" : "Redujo"} {fmt1(Math.abs(r.delta!))} pts de riesgo</>)} onMouseLeave={hide}>
-              <text x={LW - 10} y={y + 15} fontSize={11.5} textAnchor="end" style={txt(r.kind === "total" ? T.ink : T.ink2)} fontWeight={r.kind === "total" ? 600 : 400}>{r.label.length > 34 ? r.label.slice(0, 33) + "…" : r.label}</text>
+              <text x={LW - 10} y={y + rh / 2} fontSize={11.5} textAnchor="end" style={txt(r.kind === "total" ? T.ink : T.ink2)} fontWeight={r.kind === "total" ? 600 : 400}>{r.label.length > 34 ? r.label.slice(0, 33) + "…" : r.label}</text>
               <rect x={x(a)} y={y + 3} width={Math.max(2, x(b) - x(a))} height={rh - 10} rx={3} style={{ fill: color }} opacity={r.kind === "total" ? 0.85 : 1} />
               {i < rows.length - 1 && <line x1={x(r.to)} x2={x(r.to)} y1={y + rh - 7} y2={y + rh + 3} style={{ stroke: T.faint }} strokeDasharray="2 2" />}
-              <text x={x(b) + 6} y={y + 15} fontSize={11} style={txt(T.ink)} fontWeight={600}>{r.kind === "total" ? fmt1(r.to) : `${r.delta! > 0 ? "+" : "−"}${fmt1(Math.abs(r.delta!))}`}</text>
+              <text x={x(b) + 6} y={y + rh / 2} fontSize={11} style={txt(T.ink)} fontWeight={600}>{r.kind === "total" ? fmt1(r.to) : `${r.delta! > 0 ? "+" : "−"}${fmt1(Math.abs(r.delta!))}`}</text>
             </g>
           );
         })}
       </svg>
+    );
+  };
+  return (
+    <div className="overflow-x-auto">
+      {chart(30, "w-full min-w-[620px] print:hidden")}
+      {chart(22, "hidden w-full print:block")}
       <div className="mt-2 flex flex-wrap gap-4 text-xs text-gray-600">
         <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm" style={{ background: T.up }} />Aumentó el riesgo</span>
         <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm" style={{ background: T.down }} />Redujo el riesgo</span>
@@ -214,13 +222,13 @@ export function CorrelationMatrix({ g, scores }: { g: GuideDef; scores: ScoreRes
     <div className="space-y-3">
       <div className="overflow-x-auto">
         <table className="border-separate border-spacing-[2px] text-xs">
-          <thead><tr><th />{doms.map((d) => <th key={d} className="h-24 w-12 align-bottom font-medium text-gray-600"><div className="mx-auto w-4 rotate-180 whitespace-nowrap [writing-mode:vertical-rl]">{short(d)}</div></th>)}</tr></thead>
+          <thead><tr><th />{doms.map((d) => <th key={d} className="h-24 w-12 align-bottom print:h-20 font-medium text-gray-600"><div className="mx-auto w-4 rotate-180 whitespace-nowrap [writing-mode:vertical-rl]">{short(d)}</div></th>)}</tr></thead>
           <tbody>
             {doms.map((a, i) => (
               <tr key={a}>
                 <th className="whitespace-nowrap pr-2 text-right font-medium text-gray-600">{short(a)}</th>
                 {doms.map((b, j) => (
-                  <td key={b} className="h-10 w-12 rounded text-center tabular-nums" style={{ background: i === j ? "var(--surface-2)" : color(m[i][j]), color: "var(--ink)" }}
+                  <td key={b} className="h-10 w-12 rounded text-center print:h-7 tabular-nums" style={{ background: i === j ? "var(--surface-2)" : color(m[i][j]), color: "var(--ink)" }}
                     onMouseMove={(e) => i !== j && show(e, <><b>{a}</b> ↔ <b>{b}</b><br />r = {m[i][j].toFixed(2)} · {Math.abs(m[i][j]) >= 0.5 ? "relación fuerte" : Math.abs(m[i][j]) >= 0.3 ? "relación moderada" : "relación débil"}</>)} onMouseLeave={hide}>
                     {i === j ? "" : m[i][j].toFixed(2)}
                   </td>

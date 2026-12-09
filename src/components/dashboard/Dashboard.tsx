@@ -887,31 +887,33 @@ function Analisis({ g, agg, prev, fRecs, fScores, dimensions, minGroup }: {
     return { n, text: g.text(n), points: pts };
   }), [fRecs, g]);
   const label = dimensions.find((d) => d.key === dim)?.label ?? "Grupo";
+  // En papel: tarjetas más compactas para que el análisis quepa en dos hojas sin huecos grandes
+  const pp = "print:p-3";
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 print:space-y-3">
       {prev ? (
-        <Panel title={`¿Qué cambió entre “${prev.name}” y este periodo?`} subtitle="Cascada de la calificación final: cuánto aportó cada dominio al cambio (mismos filtros en ambos periodos)">
+        <Panel className={pp} title={`¿Qué cambió entre “${prev.name}” y este periodo?`} subtitle="Cascada de la calificación final: cuánto aportó cada dominio al cambio (mismos filtros en ambos periodos)">
           <Waterfall prevName={prev.name} prevFinal={prev.final} nowFinal={agg.final.mean}
             deltas={agg.domains.map((d) => ({ name: d.name, delta: d.mean - (prev.domains[d.name] ?? 0) }))} />
         </Panel>
       ) : (
-        <div className="card p-4 text-sm text-gray-600">Selecciona un periodo en <b>Comparar con</b> para ver la cascada de cambios entre evaluaciones.</div>
+        <div className="card p-4 text-sm text-gray-600 print:hidden">Selecciona un periodo en <b>Comparar con</b> para ver la cascada de cambios entre evaluaciones.</div>
       )}
-      <div className="grid gap-4 xl:grid-cols-2">
-        <Panel title="Mapa demanda–control" subtitle="Modelo de Karasek: grupos con mucha carga y poco control están en alta tensión. Tamaño = respuestas; color = nivel de la calificación final"
-          right={usable.length > 0 && <select className="input w-48" value={dim} onChange={(e) => setDim(e.target.value)}>{usable.map((u) => <option key={u.key} value={u.key}>{u.label}</option>)}</select>}>
+      <div className="grid gap-4 xl:grid-cols-2 print:gap-3">
+        <Panel className={pp} title="Mapa demanda–control" subtitle={`Modelo de Karasek: grupos con mucha carga y poco control están en alta tensión. Tamaño = respuestas; color = nivel de la calificación final. Agrupado por ${label.toLowerCase()}`}
+          right={usable.length > 0 && <select className="input w-48 print:hidden" value={dim} onChange={(e) => setDim(e.target.value)}>{usable.map((u) => <option key={u.key} value={u.key}>{u.label}</option>)}</select>}>
           <DemandControl g={g} groups={groups} minGroup={minGroup} />
-          <p className="mt-1 text-xs text-gray-500">Líneas punteadas: inicio del nivel alto según la norma en Carga de trabajo y en Falta de control. Agrupado por {label.toLowerCase()}; grupos con menos de {minGroup} respuestas se omiten.</p>
+          <p className="mt-1 text-xs text-gray-500">Líneas punteadas: inicio del nivel alto según la norma en Carga de trabajo y en Falta de control. Grupos con menos de {minGroup} respuestas se omiten.</p>
         </Panel>
-        <Panel title="Distribución de calificaciones individuales" subtitle="Cuántos trabajadores hay en cada rango de puntos; el fondo marca los niveles de la norma">
+        <Panel className={pp} title="Distribución de calificaciones individuales" subtitle="Cuántos trabajadores hay en cada rango de puntos; el fondo marca los niveles de la norma">
           <FinalHistogram g={g} finals={fScores.map((s) => s.final)} mean={agg.final.mean} prevMean={prev?.final} />
           <p className="mt-1 text-xs text-gray-500">Un promedio medio puede esconder dos grupos: muchos en nivel bajo y un grupo en muy alto. Esta gráfica lo muestra.</p>
         </Panel>
       </div>
-      <Panel title="Pareto de reactivos" subtitle="Qué reactivos concentran el riesgo; en rojo, los que suman el 80% de los puntos">
+      <Panel className={pp} title="Pareto de reactivos" subtitle="Qué reactivos concentran el riesgo; en rojo, los que suman el 80% de los puntos">
         <ItemPareto items={items} />
       </Panel>
-      <Panel title="Relación entre dominios" subtitle="Correlación entre las calificaciones individuales (r de −1 a 1). Rojo: suben juntos; verde azulado: uno sube cuando el otro baja">
+      <Panel className={`${pp} print-keep`} title="Relación entre dominios" subtitle="Correlación entre las calificaciones individuales (r de −1 a 1). Rojo: suben juntos; verde azulado: uno sube cuando el otro baja">
         <CorrelationMatrix g={g} scores={fScores} />
       </Panel>
     </div>
