@@ -49,6 +49,20 @@ const TABS = [
   { id: "plan", label: "Plan de acción" },
 ] as const;
 type TabId = (typeof TABS)[number]["id"];
+/** Reseña que encabeza el PDF de cada módulo: qué mide el reporte. */
+const REPORT_DESC: Record<TabId, string> = {
+  resumen: "Visión general del riesgo psicosocial: calificación final del cuestionario y su nivel según la NOM-035, distribución de trabajadores por nivel, categorías y dominios con mayor riesgo, prioridades de intervención, evolución entre periodos y reactivos críticos.",
+  kpis: "Indicadores clave de desempeño (KPI) y de riesgo (KRI) agrupados en cuatro dimensiones. Cada indicador muestra su valor, semáforo (en control, vigilancia o acción inmediata), margen de error al 95% y cambio contra el periodo anterior.",
+  analisis: "Análisis estadístico de los resultados: qué dominios explican el cambio entre periodos, grupos en alta tensión según el modelo demanda–control, distribución de las calificaciones individuales, reactivos que concentran el 80% del riesgo (Pareto) y relación entre dominios.",
+  dominios: "Semáforo de las categorías y dominios del cuestionario: calificación promedio comparada con los puntos de corte de la NOM-035, distribución de trabajadores por nivel de riesgo y perfil de riesgo por dominio.",
+  grupos: "Compara el riesgo entre grupos de trabajadores (área, puesto, sexo, edad, etc.): calificación final de cada grupo con su margen de error y mapa de calor por categoría o dominio, para ubicar dónde se concentra el riesgo.",
+  reactivos: "Resultado de cada pregunta del cuestionario: distribución de las respuestas según su nivel de riesgo, porcentaje de respuestas desfavorables y puntaje promedio, de mayor a menor riesgo.",
+  guia1: "Resultados de la Guía I (acontecimientos traumáticos severos): trabajadores que requieren valoración clínica, resultados por grupo, seguimiento de los casos y percepción de las condiciones físicas del lugar de trabajo.",
+  perfil: "Quiénes respondieron la evaluación: participación y representatividad por área contra la plantilla, pirámide de edad por sexo y características sociodemográficas y laborales de los participantes.",
+  politicas: "Políticas, procedimientos, programas y capacitaciones recomendados a partir de los resultados, con el numeral de la NOM-035 que atienden, la evidencia que los justifica y el indicador y la meta para medir su efecto.",
+  metas: "Seguimiento del cumplimiento de la NOM-035: índice de cumplimiento de las obligaciones, exposición estimada a multas, metas por indicador y efectividad de las políticas aplicadas.",
+  plan: "Acciones que la NOM-035 exige según el nivel de riesgo obtenido y los dominios que conviene atender primero, con las acciones de control sugeridas y el nivel de intervención de cada una.",
+};
 
 const PHYS_ORDER = ["Muy Bien", "Bien", "Regular", "Mal", "Muy Mal"];
 const PHYS_HEX = ["var(--risk-0)", "var(--risk-1)", "var(--risk-2)", "var(--risk-3)", "var(--risk-4)"];
@@ -160,10 +174,26 @@ function DashboardInner({ evaluation: ev, records, previous, intervention, areaH
     prevRecords: previous.find((p) => p.id === compareId)?.records.filter((r) => match(r)) });
   const filterText = Object.entries(filters).filter(([, v]) => v.length).map(([k, v]) => `${labelOf(k)}: ${v.map((x) => showVal(k, x)).join(", ")}`).join(" · ");
   const onExport = () => exportDashboard({ guide: ev.guide, name: ev.name, recs: fRecs, scores: fScores, kpis: computeKpis(kpiArgs()), dimensions, minGroup, filters: filterText });
+  // Al imprimir o guardar como PDF, el nombre sugerido del archivo es el del módulo
+  const tabLabel = TABS.find((t) => t.id === tab)?.label ?? "Tablero";
+  useEffect(() => {
+    let saved = "";
+    const before = () => { saved = document.title; document.title = `${tabLabel} · ${ev.company} · ${ev.name}`; };
+    const after = () => { if (saved) document.title = saved; };
+    window.addEventListener("beforeprint", before); window.addEventListener("afterprint", after);
+    return () => { window.removeEventListener("beforeprint", before); window.removeEventListener("afterprint", after); };
+  }, [tabLabel, ev.company, ev.name]);
   const trend = [...previous].reverse().map((p) => ({ name: p.name, recs: p.records.filter((r) => match(r)) })).concat([{ name: ev.name, recs: fRecs }]);
 
   return (
     <div className="space-y-4">
+      {/* Encabezado del reporte impreso: módulo y qué mide */}
+      <div className="hidden border-l-4 border-brand-600 pl-3 print:block">
+        <div className="text-[11px] font-semibold uppercase tracking-wide text-gray-500">Reporte · {GUIDES[ev.guide].name}</div>
+        <h2 className="text-xl font-semibold text-ink">{tabLabel}</h2>
+        <p className="mt-0.5 text-xs leading-relaxed text-gray-600">{REPORT_DESC[tab]}</p>
+        <p className="mt-1 text-[11px] text-gray-500">{n} respuestas analizadas{filterText ? ` · Filtros: ${filterText}` : " · Sin filtros"}{compareId && previous.find((p) => p.id === compareId) ? ` · Comparado con: ${previous.find((p) => p.id === compareId)!.name}` : ""}</p>
+      </div>
       <FilterBar onExport={enough && downloads ? onExport : undefined} dimensions={facets} valueOf={valueOf} records={records} filters={filters} match={match} toggle={toggle}
         clear={(k) => setFilters((f) => (k ? { ...f, [k]: [] } : {}))} n={n} total={records.length}
         previous={previous} compareId={compareId} setCompareId={setCompareId} />
@@ -245,7 +275,7 @@ function FilterBar({ dimensions, valueOf, records, filters, match, toggle, clear
   const chips = Object.entries(filters).flatMap(([k, vs]) => vs.map((v) => ({ k, v })));
   const usable = dimensions.filter(({ key }) => new Set(records.map((r) => valueOf(r, key))).size > 1);
   return (
-    <div ref={ref} className="card z-20 space-y-2 p-3 md:sticky md:top-0 print:static">
+    <div ref={ref} className="card z-20 space-y-2 p-3 md:sticky md:top-0 print:hidden">
       <div className="flex flex-wrap items-center gap-2">
         <span className="hidden items-center gap-1 text-xs font-semibold uppercase tracking-wide text-gray-500 md:inline-flex">Filtros <Help id="tab.filtros" /></span>
         <button type="button" onClick={() => setMobile((m) => !m)} aria-expanded={mobile}
@@ -629,7 +659,7 @@ function Grupos({ ev, g, dimensions, fRecs, fScores, minGroup, setOnly, maxDomai
           <select className="input w-44" value={level} onChange={(e) => setLevel(e.target.value as typeof level)}><option value="categorias">Categorías</option><option value="dominios">Dominios</option></select></label>
         <label className="text-sm"><span className="label">Ordenar</span>
           <select className="input w-44" value={sort} onChange={(e) => setSort(e.target.value as typeof sort)}><option value="riesgo">Mayor riesgo primero</option><option value="nombre">Alfabético</option><option value="n">Más respuestas</option></select></label>
-        <p className="text-xs text-gray-500 md:ml-auto">Grupos con menos de {minGroup} respuestas se ocultan. Clic en un grupo para filtrar todo el tablero.</p>
+        <p className="text-xs text-gray-500 md:ml-auto print:hidden">Grupos con menos de {minGroup} respuestas se ocultan en pantalla (sí aparecen en el PDF). Clic en un grupo para filtrar todo el tablero.</p>
       </div>
 
       <Panel title={`Calificación final por ${label.toLowerCase()}`} subtitle="Punto: promedio del grupo · línea: margen de error al 95% · barra derecha: composición por nivel. Clic en un grupo para filtrar">
@@ -647,12 +677,12 @@ function Grupos({ ev, g, dimensions, fRecs, fScores, minGroup, setOnly, maxDomai
             <tbody>
               {rows.map((r) => (
                 <tr key={r.name}>
-                  <td className="td sticky left-0 bg-surface"><button className="text-left font-medium text-brand-700 hover:underline disabled:text-gray-500 disabled:no-underline" disabled={r.hidden} onClick={() => setOnly(d, r.name)}>{r.name}</button></td>
+                  <td className="td sticky left-0 bg-surface"><button className="text-left font-medium text-brand-700 hover:underline disabled:text-gray-500 disabled:no-underline" disabled={r.hidden} onClick={() => setOnly(d, r.name)}>{r.name}{r.hidden && <span className="hidden print:inline">*</span>}</button></td>
                   <td className="td text-right tabular-nums text-gray-500">{r.n}</td>
-                  <HeatCell hidden={r.hidden} value={r.agg.final.mean} level={r.agg.final.level} tip={<><b>{r.name}</b> · Final {fmt1(r.agg.final.mean)}</>} />
+                  <HeatCell hidden={r.hidden} printHidden value={r.agg.final.mean} level={r.agg.final.level} tip={<><b>{r.name}</b> · Final {fmt1(r.agg.final.mean)}</>} />
                   {cols.map((c) => {
                     const x = level === "categorias" ? r.agg.categories.find((k) => k.name === c) : r.agg.domains.find((k) => k.name === c);
-                    return <HeatCell key={c} hidden={r.hidden} value={x?.mean} level={x?.level}
+                    return <HeatCell key={c} hidden={r.hidden} printHidden value={x?.mean} level={x?.level}
                       tip={x && <><b>{r.name}</b><br />{c}: {fmt1(x.mean)} ({LEVEL_LABEL[x.level]})<br />Alto+: {pct(x.distribution.ALTO + x.distribution.MUY_ALTO, r.n)}% de {r.n}
                         {level === "dominios" && <><br /><span className="text-gray-500">Índice {fmt1(riskIndex(x.mean, g.domainCuts[c], maxDomain[c]))}/5</span></>}</>} />;
                   })}
@@ -662,6 +692,9 @@ function Grupos({ ev, g, dimensions, fRecs, fScores, minGroup, setOnly, maxDomai
           </table>
         </div>
       </Panel>
+      {rows.some((r) => r.hidden) && (
+        <p className="hidden text-xs text-gray-600 print:block">* Grupo con menos de {minGroup} respuestas. Sus resultados pueden identificar a personas concretas: este documento debe manejarse de forma confidencial y no usarse para evaluar a trabajadores en lo individual.</p>
+      )}
     </div>
   );
 }

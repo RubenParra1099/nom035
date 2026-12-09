@@ -98,8 +98,8 @@ export function GroupForest({ guide, rows, overall, label, onPick }: {
     const dist = Object.fromEntries(LEVELS.map((lv) => [lv, r.scores.filter((s) => s.finalLevel === lv).length])) as Record<Level, number>;
     return { ...r, mean, moe, dist, level: levelFor(mean, cuts) };
   });
-  const vis = data.filter((d) => !d.hidden);
-  const max = Math.max(cuts[3] * 1.1, ...vis.map((d) => d.mean + d.moe));
+  // La escala incluye los grupos pequeños: en pantalla se ocultan, pero en el documento impreso sí aparecen
+  const max = Math.max(cuts[3] * 1.1, ...data.map((d) => d.mean + d.moe));
   const X = (v: number) => `${(Math.max(0, Math.min(v, max)) / max) * 100}%`;
   const edges = [0, ...cuts, max];
 
@@ -111,23 +111,24 @@ export function GroupForest({ guide, rows, overall, label, onPick }: {
       <div className="space-y-1">
         {data.map((d) => (
           <button key={d.name} type="button" disabled={d.hidden} onClick={() => onPick(d.name)}
-            className="grid w-full grid-cols-[minmax(0,11rem)_minmax(0,1fr)_minmax(0,14rem)] items-center gap-4 rounded-lg px-1 py-1 text-left text-sm hover:bg-gray-50 disabled:cursor-not-allowed"
+            className="grid w-full grid-cols-[minmax(0,11rem)_minmax(0,1fr)_minmax(0,14rem)] items-center gap-4 rounded-lg px-1 py-1 text-left print:py-0 text-sm hover:bg-gray-50 disabled:cursor-not-allowed"
             onMouseMove={(e) => !d.hidden && show(e, <><b>{d.name}</b> · n = {d.n}<br />Final {fmt1(d.mean)} ± {fmt1(d.moe)} · {LEVEL_LABEL[d.level]}<br />
               {LEVELS.map((lv) => d.dist[lv] ? <span key={lv} className="mr-2 inline-flex items-center gap-1"><span className="inline-block h-2 w-2 rounded-sm" style={{ background: LEVEL_HEX[lv] }} />{d.dist[lv]}</span> : null)}</>)}
             onMouseLeave={hide}>
-            <span className="truncate text-ink">{d.name} <span className="text-xs text-gray-400">n={d.n}</span></span>
-            {d.hidden ? <span className="col-span-2 text-xs text-gray-400">Grupo pequeño: datos ocultos</span> : (<>
-              <span className="relative block h-7">
+            <span className="truncate text-ink">{d.name}{d.hidden && <span className="hidden print:inline">*</span>} <span className="text-xs text-gray-400">n={d.n}</span></span>
+            {d.hidden && <span className="col-span-2 text-xs text-gray-400 print:hidden">Grupo pequeño: datos ocultos</span>}
+            <>
+              <span className={`relative h-7 print:h-5 ${d.hidden ? "hidden print:block" : "block"}`}>
                 {LEVELS.map((lv, i) => <span key={lv} className="absolute inset-y-0" style={{ left: X(edges[i]), width: `calc(${X(edges[i + 1])} - ${X(edges[i])})`, background: BAND(lv) }} />)}
                 <span className="absolute inset-y-0 w-px border-l border-dashed border-gray-700" style={{ left: X(overall) }} />
                 <span className="absolute top-1/2 h-0.5 -translate-y-1/2 bg-gray-800" style={{ left: X(d.mean - d.moe), width: `calc(${X(d.mean + d.moe)} - ${X(d.mean - d.moe)})` }} />
                 <span className="absolute top-1/2 h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white shadow" style={{ left: X(d.mean), background: LEVEL_HEX[d.level] }} />
                 <span className="absolute -top-0.5 -translate-x-1/2 text-[10.5px] font-semibold tabular-nums text-ink" style={{ left: X(d.mean) }}>{fmt1(d.mean)}</span>
               </span>
-              <span className="flex h-4 overflow-hidden rounded">
+              <span className={`h-4 overflow-hidden rounded ${d.hidden ? "hidden print:flex" : "flex"}`}>
                 {LEVELS.map((lv) => d.dist[lv] ? <span key={lv} style={{ width: `${(d.dist[lv] / d.n) * 100}%`, background: LEVEL_HEX[lv] }} /> : null)}
               </span>
-            </>)}
+            </>
           </button>
         ))}
       </div>

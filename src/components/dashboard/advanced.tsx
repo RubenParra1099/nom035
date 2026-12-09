@@ -172,15 +172,17 @@ export function ItemPareto({ items }: { items: { n: number; text: string; points
   const rows = sorted.map((it) => { cum += it.points; return { ...it, share: (it.points / total) * 100, cum: (cum / total) * 100 }; });
   const n80 = rows.findIndex((r) => r.cum >= 80) + 1;
   const shown = rows.slice(0, Math.min(rows.length, 30));
-  const W = 760, L = 40, R = 12, H1 = 170, gap = 34, H2 = 110, B = 34, H = H1 + gap + H2 + B;
+  const W = 760, L = 40, R = 12, B = 34;
   const bw = (W - L - R) / shown.length;
   const maxS = Math.ceil(Math.max(...shown.map((r) => r.share)) + 0.5);
-  const sy1 = (v: number) => 24 + (1 - v / maxS) * (H1 - 24);
-  const y2 = H1 + gap, sy2 = (v: number) => y2 + (1 - v / 100) * H2;
   const cx = (i: number) => L + bw * (i + 0.5);
-  return (
-    <div>
-      <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label="Pareto de reactivos">
+  // H1/H2: alto de las dos gráficas. En papel se usa una versión más baja para que quepa junto a las demás
+  const chart = (H1: number, H2: number, className: string) => {
+    const gap = 34, H = H1 + gap + H2 + B;
+    const sy1 = (v: number) => 24 + (1 - v / maxS) * (H1 - 24);
+    const y2 = H1 + gap, sy2 = (v: number) => y2 + (1 - v / 100) * H2;
+    return (
+      <svg viewBox={`0 0 ${W} ${H}`} className={className} role="img" aria-label="Pareto de reactivos">
         <text x={L} y={4} fontSize={10.5} style={txt(T.ink2)} dominantBaseline="hanging">Aporte de cada reactivo al riesgo total (%)</text>
         {[0, maxS / 2, maxS].map((t) => <g key={t}><line x1={L} x2={W - R} y1={sy1(t)} y2={sy1(t)} style={{ stroke: T.line }} /><text x={L - 6} y={sy1(t) + 3} fontSize={10} textAnchor="end" style={txt()}>{fmt1(t)}</text></g>)}
         {shown.map((r, i) => (
@@ -195,6 +197,12 @@ export function ItemPareto({ items }: { items: { n: number; text: string; points
         {shown.map((r, i) => <text key={"l" + r.n} x={cx(i)} y={H - B + 14} fontSize={10} textAnchor="middle" style={txt()}>{r.n}</text>)}
         <text x={(L + W) / 2} y={H - 4} fontSize={10.5} textAnchor="middle" style={txt(T.ink2)}>Número de reactivo (los {shown.length} que más aportan)</text>
       </svg>
+    );
+  };
+  return (
+    <div>
+      {chart(170, 110, "w-full print:hidden")}
+      {chart(120, 80, "hidden w-full print:block")}
       <p className="mt-1 text-sm text-gray-600">
         <b className="text-ink">{n80} de {items.length} reactivos</b> concentran el 80% de los puntos de riesgo.{" "}
         {n80 / items.length > 0.45 ? "El riesgo está repartido en muchos reactivos: conviene atacar los dominios completos más que reactivos aislados." : "El riesgo está concentrado: atender esos reactivos tiene el mayor efecto."}

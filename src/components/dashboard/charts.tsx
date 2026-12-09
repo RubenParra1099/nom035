@@ -247,12 +247,15 @@ export function FreqBars({ data, onPick, active }: { data: [string, number][]; o
 }
 
 /* ---------- Celda de mapa de calor ---------- */
-export function HeatCell({ value, level, tip, hidden }: { value?: number; level?: Level; tip?: React.ReactNode; hidden?: boolean }) {
+/** Con printHidden, el valor se oculta en pantalla pero sí sale en el documento impreso (grupos pequeños). */
+export function HeatCell({ value, level, tip, hidden, printHidden }: { value?: number; level?: Level; tip?: React.ReactNode; hidden?: boolean; printHidden?: boolean }) {
   const { show, hide } = useTip();
-  if (hidden || value === undefined || !level) return <td className="px-0.5 py-0.5"><div className="rounded bg-gray-100 px-1 py-1.5 text-center text-[11px] text-gray-400">—</div></td>;
+  const dash = (cls = "") => <div className={`rounded bg-gray-100 px-1 py-1.5 print:py-1 text-center text-[11px] text-gray-400 ${cls}`}>—</div>;
+  if (value === undefined || !level || (hidden && !printHidden)) return <td className="px-0.5 py-0.5">{dash()}</td>;
   return (
     <td className="px-0.5 py-0.5">
-      <div className="rounded px-1 py-1.5 text-center text-xs font-semibold tabular-nums" style={{ background: LEVEL_HEX[level], color: LEVEL_TEXT[level] }}
+      {hidden && dash("print:hidden")}
+      <div className={`rounded px-1 py-1.5 text-center text-xs font-semibold tabular-nums print:py-1 ${hidden ? "hidden print:block" : ""}`} style={{ background: LEVEL_HEX[level], color: LEVEL_TEXT[level] }}
         onMouseMove={(e) => tip && show(e, tip)} onMouseLeave={hide}>{fmt1(value)}</div>
     </td>
   );
