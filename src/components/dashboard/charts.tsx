@@ -29,6 +29,8 @@ export function riskIndex(v: number, cuts: Cuts, max: number) {
 }
 export const fmt1 = (n: number) => n.toLocaleString("es-MX", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 export const pct = (a: number, b: number) => (b ? Math.round((a / b) * 100) : 0);
+/** Coordenadas de SVG con 2 decimales: servidor y navegador difieren en el último decimal de cos/sin y React marca error de hidratación. */
+const r2 = (v: number) => Math.round(v * 100) / 100;
 
 /* ---------- Tooltip compartido ---------- */
 type TipCtx = { show: (e: React.MouseEvent, node: React.ReactNode) => void; hide: () => void };
@@ -60,8 +62,7 @@ export function Gauge({ value, cuts, max, prev }: { value: number; cuts: Cuts; m
   const W = 260, R = 100, cx = 130, cy = 118, th = 22;
   const top = Math.max(max, cuts[3] * 1.35);
   const ang = (v: number) => Math.PI * (1 - Math.min(v, top) / top);
-  // Redondeado: servidor y navegador difieren en el último decimal de cos/sin y React marca error de hidratación
-  const pt = (v: number, r: number) => [+(cx + r * Math.cos(ang(v))).toFixed(2), +(cy - r * Math.sin(ang(v))).toFixed(2)];
+  const pt = (v: number, r: number) => [r2(cx + r * Math.cos(ang(v))), r2(cy - r * Math.sin(ang(v)))];
   const arc = (a: number, b: number) => {
     const [x1, y1] = pt(a, R), [x2, y2] = pt(b, R), [x3, y3] = pt(b, R - th), [x4, y4] = pt(a, R - th);
     return `M${x1},${y1} A${R},${R} 0 0 1 ${x2},${y2} L${x3},${y3} A${R - th},${R - th} 0 0 0 ${x4},${y4} Z`;
@@ -95,7 +96,7 @@ export function LevelDonut({ dist, total, label, onPick, active = [] }: { dist: 
     const a1 = a0 + (dist[l] / total) * Math.PI * 2;
     const gap = 0.012;
     const s = a0 + gap, e = Math.max(a1 - gap, s + 0.001), large = e - s > Math.PI ? 1 : 0;
-    const p = (ang: number, rad: number) => `${c + rad * Math.cos(ang)},${c + rad * Math.sin(ang)}`;
+    const p = (ang: number, rad: number) => `${r2(c + rad * Math.cos(ang))},${r2(c + rad * Math.sin(ang))}`;
     const d = `M${p(s, R)} A${R},${R} 0 ${large} 1 ${p(e, R)} L${p(e, r)} A${r},${r} 0 ${large} 0 ${p(s, r)} Z`;
     a0 = a1;
     return { l, d };
@@ -157,7 +158,7 @@ export function Radar({ axes, compare, onPick }: { axes: { label: string; value:
   const S = 340, c = S / 2, R = 118, n = axes.length;
   const p = (i: number, v: number) => {
     const a = -Math.PI / 2 + (i / n) * Math.PI * 2;
-    return [c + (R * v / 5) * Math.cos(a), c + (R * v / 5) * Math.sin(a)];
+    return [r2(c + (R * v / 5) * Math.cos(a)), r2(c + (R * v / 5) * Math.sin(a))];
   };
   const poly = (vals: number[]) => vals.map((v, i) => p(i, v).join(",")).join(" ");
   return (

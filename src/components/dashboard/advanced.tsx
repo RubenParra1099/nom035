@@ -263,13 +263,13 @@ export function AtsFunnel({ ats }: { ats: { status: string; canalizedAt: string 
   ];
   if (!total) return <p className="text-sm text-gray-500">Sin casos que requieran valoración clínica.</p>;
   return (
-    <div className="space-y-2">
+    <div className="space-y-2 print:space-y-1">
       {stages.map((s, i) => {
         const w = (s.n / total) * 100, prev = i ? stages[i - 1].n : s.n;
         return (
           <div key={s.label} className="grid grid-cols-[11rem_1fr_7rem] items-center gap-3 text-sm" onMouseMove={(e) => show(e, <><b>{s.label}</b>: {s.n} de {total}<br />{s.note}</>)} onMouseLeave={hide}>
             <span className="text-gray-700">{s.label}</span>
-            <span className="flex justify-center"><span className="block h-8 rounded" style={{ width: `${Math.max(w, 2)}%`, background: i === 0 ? "var(--lv-muyalto)" : `color-mix(in oklab, var(--risk-0) ${40 + i * 20}%, var(--surface))` }} /></span>
+            <span className="flex justify-center"><span className="block h-8 rounded print:h-5" style={{ width: `${Math.max(w, 2)}%`, background: i === 0 ? "var(--lv-muyalto)" : `color-mix(in oklab, var(--risk-0) ${40 + i * 20}%, var(--surface))` }} /></span>
             <span className="tabular-nums"><b className="text-ink">{s.n}</b> <span className="text-xs text-gray-500">{Math.round(w)}%{i > 0 && prev > s.n ? ` · −${prev - s.n}` : ""}</span></span>
           </div>
         );

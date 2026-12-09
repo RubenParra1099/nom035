@@ -766,69 +766,124 @@ function Reactivos({ g, fRecs, itemMap, onOpen, dom, setDom }: { g: GuideT; fRec
 function GuiaI({ ev, fRecs, dimensions, minGroup, canSeeConfidential, ats }: { ev: Props["evaluation"]; fRecs: Rec[]; dimensions: { key: string; label: string }[]; minGroup: number; canSeeConfidential: boolean; ats: InterventionData["ats"] }) {
   const n = fRecs.length;
   const ev1 = fRecs.filter((r) => r.g1 >= 1).length, req = fRecs.filter((r) => r.g1 === 2).length;
+  const only = ev1 - req, none = n - ev1;
   const [dim, setDim] = useState("departamento");
+  const dimLabel = dimensions.find((d) => d.key === dim)?.label ?? "Grupo";
   const groups: Record<string, Rec[]> = {};
   fRecs.forEach((r) => (groups[r.d[dim]] ??= []).push(r));
+  const rows = Object.entries(groups).map(([name, rs]) => ({ name, k: rs.length, a: rs.filter((r) => r.g1 === 1).length, b: rs.filter((r) => r.g1 === 2).length }))
+    .sort((x, y) => (x.k < minGroup ? 1 : 0) - (y.k < minGroup ? 1 : 0) || y.b / y.k - x.b / x.k || y.k - x.k);
   const factors = [...new Set(fRecs.flatMap((r) => Object.keys(r.p)))];
+  const phys = factors.map((f) => {
+    const counts = PHYS_ORDER.map((o) => fRecs.filter((r) => r.p[f] === o).length);
+    const tot = counts.reduce((a, b) => a + b, 0) || 1;
+    return { f, counts, tot, good: pct(counts[0] + counts[1], tot), bad: pct(counts[3] + counts[4], tot) };
+  }).sort((a, b) => b.bad - a.bad);
+  const worst = phys.filter((p) => p.bad >= 25).slice(0, 3);
+  const pending = ats.filter((a) => a.status !== "ATENDIDO").length;
+  const G1 = [
+    { label: "Sin acontecimiento traumático", n: none, color: "var(--risk-2)" },
+    { label: "Acontecimiento sin criterios clínicos", n: only, color: "var(--lv-medio)" },
+    { label: "Requieren valoración clínica", n: req, color: "var(--lv-muyalto)" },
+  ];
   const { show, hide } = useTip();
+
+  if (!ev.includeGuideI && !factors.length) return <Empty>Esta evaluación no incluye la Guía I ni las preguntas de condiciones físicas del lugar de trabajo.</Empty>;
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 print:space-y-3">
       {ev.includeGuideI && (
         <>
-          <div className="grid gap-4 sm:grid-cols-3">
-            <Kpi label="Sin acontecimiento traumático" value={n - ev1} sub={`${pct(n - ev1, n)}%`} />
-            <Kpi label="Vivieron un acontecimiento (sin criterios clínicos)" value={ev1 - req} sub={`${pct(ev1 - req, n)}%`} tone="text-amber-600" />
+          {/* Veredicto: cuántos requieren valoración, cómo se reparte la plantilla y qué exige la norma */}
+          <section className="card print-keep overflow-hidden" style={{ borderLeft: `8px solid ${req ? "var(--lv-muyalto)" : "var(--lv-bajo)"}` }}>
+            <div className="grid gap-5 p-5 md:grid-cols-[auto_1fr] print:grid-cols-[auto_1fr] print:gap-4 print:p-3">
+              <div className="flex min-w-40 flex-col justify-center">
+                <div className="text-xs font-semibold uppercase tracking-wide text-gray-500">Requieren valoración clínica</div>
+                <div className={`mt-0.5 text-5xl font-bold tabular-nums print:text-4xl ${req ? "text-red-600" : "text-ink"}`}>{req}</div>
+                <div className="mt-1 text-xs text-gray-500">de {n} trabajadores · {pct(req, n)}%</div>
+              </div>
+              <div className="min-w-0 space-y-3 print:space-y-2">
+                <p className="text-base leading-snug text-ink">
+                  {req
+                    ? <><b>{req} {req === 1 ? "trabajador vivió" : "trabajadores vivieron"}</b> un acontecimiento traumático severo y {req === 1 ? "presenta" : "presentan"} síntomas (recuerdos persistentes, evitación o afectación) que requieren valoración clínica.</>
+                    : <>Ningún trabajador requiere valoración clínica.</>}
+                  {only > 0 && <> Otros {only} vivieron un acontecimiento, pero sin criterios clínicos.</>}
+                </p>
+                <div>
+                  <div className="flex h-5 gap-[2px] overflow-hidden rounded">
+                    {G1.map((s) => s.n > 0 && <span key={s.label} style={{ width: `${(s.n / (n || 1)) * 100}%`, background: s.color }}
+                      onMouseMove={(e) => show(e, <><b>{s.label}</b>: {s.n} ({pct(s.n, n)}%)</>)} onMouseLeave={hide} />)}
+                  </div>
+                  <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-xs text-gray-600">
+                    {G1.map((s) => <span key={s.label} className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm" style={{ background: s.color }} />{s.label}: <b className="text-ink">{s.n}</b> ({pct(s.n, n)}%)</span>)}
+                  </div>
+                </div>
+                <div className={`rounded-lg p-3 text-sm print:p-2 ${req ? "bg-red-50 text-red-900" : "bg-surface-2 text-gray-700"}`}>
+                  <div className="text-[11px] font-semibold uppercase tracking-wide opacity-80">Qué exige la NOM-035 (numerales 5.5 y 5.6)</div>
+                  <p className="mt-0.5">{req ? `${GUIA_I_ACTION} El resultado individual es confidencial.` : "Mantener la identificación de trabajadores expuestos a acontecimientos traumáticos severos y canalizar de inmediato a quien lo requiera."}</p>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+            <Kpi label="Sin acontecimiento traumático" value={none} sub={`${pct(none, n)}%`} />
+            <Kpi label="Vivieron un acontecimiento (sin criterios clínicos)" value={only} sub={`${pct(only, n)}%`} tone="text-amber-600" />
             <Kpi label="Requieren valoración clínica" value={req} sub={`${pct(req, n)}%`} tone={req ? "text-red-600" : "text-gray-900"}
               href={canSeeConfidential && req ? `/admin/evaluaciones/${ev.id}/confidencial` : undefined} go="Ir al seguimiento confidencial" />
+            <Kpi label="Casos pendientes de atención" value={pending} sub={`de ${ats.length} en seguimiento · todo el centro`} tone={pending ? "text-amber-600" : "text-gray-900"} />
           </div>
-          <Panel title="Guía I por grupo" subtitle={`Porcentaje de trabajadores por resultado · grupos con menos de ${minGroup} se ocultan`}
-            right={<select className="input w-52" value={dim} onChange={(e) => setDim(e.target.value)}>{dimensions.map((d) => <option key={d.key} value={d.key}>{d.label}</option>)}</select>}>
-            <div className="space-y-1.5">
-              {Object.entries(groups).sort((a, b) => b[1].length - a[1].length).map(([name, rs]) => {
-                const k = rs.length, a = rs.filter((r) => r.g1 === 1).length, b = rs.filter((r) => r.g1 === 2).length;
-                return (
-                  <div key={name} className="grid grid-cols-[minmax(0,12rem)_1fr_6rem] items-center gap-3 text-sm">
-                    <span className="truncate">{name} <span className="text-xs text-gray-400">n={k}</span></span>
-                    {k < minGroup ? <span className="text-xs text-gray-400">Grupo pequeño — oculto</span> : (
-                      <span className="flex h-4 gap-[2px] overflow-hidden rounded bg-gray-100"
-                        onMouseMove={(e) => show(e, <><b>{name}</b><br />Sin acontecimiento: {k - a - b}<br />Acontecimiento sin criterios: {a}<br />Requieren valoración: {b}</>)} onMouseLeave={hide}>
-                        <span style={{ width: `${((k - a - b) / k) * 100}%`, background: "var(--risk-2)" }} />
-                        <span style={{ width: `${(a / k) * 100}%`, background: "var(--lv-medio)" }} />
-                        <span style={{ width: `${(b / k) * 100}%`, background: "var(--lv-muyalto)" }} />
-                      </span>
-                    )}
-                    <span className="text-right tabular-nums text-xs">{k < minGroup ? "" : `${pct(b, k)}% requieren`}</span>
-                  </div>
-                );
-              })}
-            </div>
-            <div className="mt-3 flex flex-wrap gap-4 text-xs text-gray-600">
-              {[["var(--risk-2)", "Sin acontecimiento"], ["var(--lv-medio)", "Acontecimiento sin criterios"], ["var(--lv-muyalto)", "Requiere valoración clínica"]].map(([c, l]) =>
-                <span key={l} className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm" style={{ background: c }} />{l}</span>)}
-            </div>
-            <p className="mt-3 rounded-lg bg-red-50 p-3 text-xs text-red-800">{GUIA_I_ACTION}</p>
+
+          <Panel title={`Guía I por ${dimLabel.toLowerCase()}`} subtitle={`Trabajadores por resultado; primero los grupos con más casos · grupos con menos de ${minGroup} respuestas se ocultan por confidencialidad`}
+            right={<select className="input w-52 print:hidden" value={dim} onChange={(e) => setDim(e.target.value)}>{dimensions.map((d) => <option key={d.key} value={d.key}>{d.label}</option>)}</select>}>
+            <table className="w-full text-sm">
+              <thead className="border-b border-line"><tr>
+                <th className="th">{dimLabel}</th><th className="th text-right">n</th><th className="th w-[34%]">Resultado</th>
+                <th className="th text-right">Sin acont.</th><th className="th text-right">Sin criterios</th><th className="th text-right">Requieren</th>
+              </tr></thead>
+              <tbody className="divide-y divide-gray-100">
+                {rows.map((r) => (
+                  <tr key={r.name}>
+                    <td className="td text-ink">{r.name}</td>
+                    <td className="td text-right tabular-nums text-gray-500">{r.k}</td>
+                    {r.k < minGroup ? <td className="td text-xs text-gray-400" colSpan={4}>Grupo pequeño: datos ocultos por confidencialidad</td> : <>
+                      <td className="td">
+                        <span className="flex h-3.5 gap-[2px] overflow-hidden rounded bg-gray-100"
+                          onMouseMove={(e) => show(e, <><b>{r.name}</b><br />Sin acontecimiento: {r.k - r.a - r.b}<br />Acontecimiento sin criterios: {r.a}<br />Requieren valoración: {r.b}</>)} onMouseLeave={hide}>
+                          {[r.k - r.a - r.b, r.a, r.b].map((v, i) => v > 0 && <span key={i} style={{ width: `${(v / r.k) * 100}%`, background: G1[i].color }} />)}
+                        </span>
+                      </td>
+                      <td className="td text-right tabular-nums">{r.k - r.a - r.b}</td>
+                      <td className="td text-right tabular-nums">{r.a}</td>
+                      <td className={`td text-right tabular-nums ${r.b ? "font-semibold text-red-700" : ""}`}>{r.b} <span className="text-xs font-normal text-gray-500">({pct(r.b, r.k)}%)</span></td>
+                    </>}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </Panel>
-          <Panel title="Seguimiento de casos" subtitle="Embudo de atención de todo el centro (no aplica filtros): dónde se detienen los casos">
+
+          <Panel title="Seguimiento de casos" subtitle="Embudo de atención de todo el centro (no aplica filtros): dónde se detienen los casos" className="print-keep">
             <AtsFunnel ats={ats} />
           </Panel>
         </>
       )}
-      {factors.length > 0 && (
-        <Panel title="Condiciones físicas del lugar de trabajo" subtitle="Percepción de los trabajadores (complementa la categoría Ambiente de trabajo)">
-          <div className="space-y-2">
-            {factors.map((f) => {
-              const counts = PHYS_ORDER.map((o) => fRecs.filter((r) => r.p[f] === o).length);
-              const tot = counts.reduce((a, b) => a + b, 0) || 1;
-              return (
-                <div key={f} className="grid grid-cols-[8rem_1fr_5.5rem] items-center gap-3 text-sm"
-                  onMouseMove={(e) => show(e, <><b>{f}</b>{PHYS_ORDER.map((o, i) => <div key={o}>{o}: {counts[i]} ({pct(counts[i], tot)}%)</div>)}</>)} onMouseLeave={hide}>
-                  <span>{f}</span>
-                  <span className="flex h-4 gap-[2px] overflow-hidden rounded">{counts.map((c, i) => c > 0 && <span key={i} style={{ width: `${(c / tot) * 100}%`, background: PHYS_HEX[i] }} />)}</span>
-                  <span className="text-right text-xs tabular-nums text-gray-600">{pct(counts[3] + counts[4], tot)}% mal</span>
-                </div>
-              );
-            })}
-          </div>
+      {phys.length > 0 && (
+        <Panel title="Condiciones físicas del lugar de trabajo" className="print-keep"
+          subtitle="Percepción de los trabajadores, de la peor a la mejor evaluada (complementa la categoría Ambiente de trabajo)">
+          {worst.length > 0 && <p className="mb-3 text-sm text-gray-700">Peor evaluadas: {joinEs(worst.map((p) => <b key={p.f}>{p.f} ({p.bad}% mal o muy mal)</b>))}. Conviene verificarlas en el recorrido con la comisión de seguridad e higiene.</p>}
+          <table className="w-full text-sm">
+            <thead className="border-b border-line"><tr><th className="th">Factor</th><th className="th w-[55%]">Respuestas</th><th className="th text-right">Bien</th><th className="th text-right">Mal</th></tr></thead>
+            <tbody className="divide-y divide-gray-100">
+              {phys.map((p) => (
+                <tr key={p.f} onMouseMove={(e) => show(e, <><b>{p.f}</b>{PHYS_ORDER.map((o, i) => <div key={o}>{o}: {p.counts[i]} ({pct(p.counts[i], p.tot)}%)</div>)}</>)} onMouseLeave={hide}>
+                  <td className="td text-ink">{p.f}</td>
+                  <td className="td"><span className="flex h-3.5 gap-[2px] overflow-hidden rounded">{p.counts.map((c, i) => c > 0 && <span key={i} style={{ width: `${(c / p.tot) * 100}%`, background: PHYS_HEX[i] }} />)}</span></td>
+                  <td className="td text-right tabular-nums text-gray-600">{p.good}%</td>
+                  <td className={`td text-right tabular-nums ${p.bad >= 25 ? "font-semibold text-red-700" : "text-gray-600"}`}>{p.bad}%</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
           <div className="mt-3 flex flex-wrap gap-4 text-xs text-gray-600">{PHYS_ORDER.map((o, i) => <span key={o} className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm" style={{ background: PHYS_HEX[i] }} />{o}</span>)}</div>
         </Panel>
       )}
