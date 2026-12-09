@@ -111,7 +111,8 @@ function Compliance({ ev, records, scores, intervention, goals, canEdit, filtere
         </>}
       </section>
       </div>
-      <section className="card divide-y divide-line p-0">
+      {/* En papel la lista se parte entre hojas por renglón (cada obligación va completa) */}
+      <section className="card print-split divide-y divide-line p-0">
         {checks.map((c) => <CheckRow key={c.id} c={c} evaluationId={ev.id} canEdit={canEdit} onSaved={(m) => setMarks((x) => ({ ...x, [c.id]: m }))} />)}
       </section>
     </div>

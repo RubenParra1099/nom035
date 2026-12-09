@@ -94,9 +94,11 @@ export default function Policies({ recs, evaluationId, canEdit, evaluationName }
       </section>
 
       {shown.length === 0 && <div className="card p-8 text-center text-sm text-gray-500">No hay políticas con estos filtros.</div>}
-      <div className="grid gap-4 xl:grid-cols-2">
+      {/* En papel: una tarjeta por renglón a todo lo ancho, con evidencia y acciones lado a lado (dos tarjetas por hoja) */}
+      <div className="grid gap-4 xl:grid-cols-2 print:!grid-cols-1 print:gap-3">
         {shown.map((r) => (
-          <article key={r.policy.id} className="card flex flex-col p-5">
+          <article key={r.policy.id} className="card print-split flex flex-col p-5">
+            <div className="print-head">
             <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold">
               <span className={`rounded-full px-2 py-0.5 ${TIER_STYLE[r.tier]}`}>{r.tier}</span>
               <span className="rounded-full bg-gray-100 px-2 py-0.5 text-gray-700">{r.policy.type}</span>
@@ -105,8 +107,10 @@ export default function Policies({ recs, evaluationId, canEdit, evaluationName }
             </div>
             <h3 className="mt-2 text-base font-semibold text-ink">{r.policy.title}</h3>
             <p className="text-sm text-gray-600">{r.policy.purpose}</p>
+            </div>
 
-            <div className="mt-3 rounded-lg bg-surface-2 p-3">
+            <div className="print-flow print:grid print:grid-cols-2 print:gap-3">
+            <div className="mt-3 rounded-lg bg-surface-2 p-3 print:p-2">
               <div className="text-xs font-semibold uppercase tracking-wide text-gray-500">Por qué se recomienda</div>
               <ul className="mt-1 space-y-1 text-sm text-gray-700">{r.evidence.map((e) => <li key={e} className="flex gap-2"><span className="text-brand-600">•</span><span>{e}</span></li>)}</ul>
               {r.areas.length > 0 && (
@@ -122,6 +126,7 @@ export default function Policies({ recs, evaluationId, canEdit, evaluationName }
               )}
             </div>
 
+            <div>
             <div className="mt-3">
               <div className="text-xs font-semibold uppercase tracking-wide text-gray-500">Acciones</div>
               <ol className="mt-1 list-decimal space-y-0.5 pl-5 text-sm text-gray-700">{r.policy.actions.map((a) => <li key={a}>{a}</li>)}</ol>
@@ -139,8 +144,10 @@ export default function Policies({ recs, evaluationId, canEdit, evaluationName }
                 ))}</div>
               </div>
             )}
+            </div>
+            </div>
 
-            <div className="mt-auto flex flex-wrap items-center gap-2 border-t border-line pt-3 text-xs text-gray-500">
+            <div className="print-foot mt-auto flex flex-wrap items-center gap-2 border-t border-line pt-3 print:mt-2 print:pt-1.5 text-xs text-gray-500">
               <span>⏱ {r.policy.horizon}</span><span>· Esfuerzo {r.policy.effort.toLowerCase()}</span>
               <span className="ml-auto flex gap-2 print:hidden">
                 <Drawer trigger="Texto para la política" triggerClass="btn-secondary px-3 py-1.5 text-sm" title="Compromiso para la política de prevención" subtitle={r.policy.title}>

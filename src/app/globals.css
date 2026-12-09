@@ -152,6 +152,24 @@ body { font-feature-settings: "cv11", "ss01"; }
   .card:has(table), .card:has(.card) { break-inside: auto; }
   /* Tarjetas con tabla corta que deben ir completas (si no, el título queda solo al pie de la hoja) */
   .card.print-keep, .card.print-keep:has(table) { break-inside: avoid; }
+  /* Rejillas de tarjetas que en papel fluyen en columnas: cada tarjeta va completa, pero la hoja se llena
+     columna por columna en lugar de saltar filas enteras (las filas de una rejilla dejan huecos grandes) */
+  .print-cols { display: block !important; column-count: 2; column-gap: .75rem; }
+  .print-cols.print-cols-3 { column-count: 3; }
+  .print-cols > * { break-inside: avoid; width: 100%; margin: 0 0 .75rem !important; }
+  /* Tarjetas largas que pueden partirse entre hojas, pero solo entre sus bloques (nunca a la mitad de uno) */
+  .card.print-split { display: block; break-inside: auto; }
+  .print-split > * { break-inside: avoid; }
+  .print-split > .print-head { break-after: avoid; }
+  .print-split > .print-flow { break-inside: auto; }
+  .print-split > .print-foot { break-before: avoid; }
+  .print-flow li { break-inside: avoid; }
+  /* Tarjeta de renglones (sin tabla) que puede continuar en la hoja siguiente; el encabezado no se separa del primer renglón */
+  .card.print-break { break-inside: auto; }
+  .print-break > :first-child { break-after: avoid; }
+  .print-break :is(button, li) { break-inside: avoid; }
+  /* Tarjetas más compactas en papel */
+  html:not(:has(.report-paper)) .card:is(.p-4, .p-5) { padding: .75rem .9rem; }
   tr, li, svg, figure, article { break-inside: avoid; }
   h1, h2, h3 { break-after: avoid; }
 

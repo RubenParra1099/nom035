@@ -60,7 +60,8 @@ export function Gauge({ value, cuts, max, prev }: { value: number; cuts: Cuts; m
   const W = 260, R = 100, cx = 130, cy = 118, th = 22;
   const top = Math.max(max, cuts[3] * 1.35);
   const ang = (v: number) => Math.PI * (1 - Math.min(v, top) / top);
-  const pt = (v: number, r: number) => [cx + r * Math.cos(ang(v)), cy - r * Math.sin(ang(v))];
+  // Redondeado: servidor y navegador difieren en el último decimal de cos/sin y React marca error de hidratación
+  const pt = (v: number, r: number) => [+(cx + r * Math.cos(ang(v))).toFixed(2), +(cy - r * Math.sin(ang(v))).toFixed(2)];
   const arc = (a: number, b: number) => {
     const [x1, y1] = pt(a, R), [x2, y2] = pt(b, R), [x3, y3] = pt(b, R - th), [x4, y4] = pt(a, R - th);
     return `M${x1},${y1} A${R},${R} 0 0 1 ${x2},${y2} L${x3},${y3} A${R - th},${R - th} 0 0 0 ${x4},${y4} Z`;

@@ -39,7 +39,7 @@ export function Trend({ guide, periods, headcount }: {
   const bw = Math.min(56, (W2 - 40) / pts.length - 14);
 
   return (
-    <div className="grid gap-4 lg:grid-cols-[2fr_1fr]">
+    <div className="grid gap-4 lg:grid-cols-[2fr_1fr] print:grid-cols-[2fr_1fr]">
       <figure>
         <figcaption className="mb-1 text-xs text-gray-500">Calificación final promedio · bandas: niveles de la norma · línea: margen de error al 95%</figcaption>
         <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label="Evolución de la calificación final">

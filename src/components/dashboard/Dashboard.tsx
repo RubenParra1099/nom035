@@ -352,13 +352,17 @@ function Kpi({ label, value, sub, tone, onClick, href, go }: { label: string; va
 }
 /** Texto que lleva a su detalle (dentro de párrafos y listas). */
 function Go({ onClick, children }: { onClick: () => void; children: React.ReactNode }) {
-  return <button type="button" onClick={onClick} className="text-left font-medium text-brand-700 underline decoration-brand-600/30 underline-offset-2 hover:decoration-brand-600">{children}</button>;
+  return <button type="button" onClick={onClick} className="inline text-left font-medium text-brand-700 underline decoration-brand-600/30 underline-offset-2 hover:decoration-brand-600">{children}</button>;
 }
 
 type AggT = ReturnType<typeof aggregate>;
 type GuideT = (typeof GUIDES)[GuideId];
 
 /* ================= Resumen ================= */
+const ALTO_PLUS: Level[] = ["ALTO", "MUY_ALTO"];
+const NEEDS_PROGRAM: Level[] = ["MEDIO", "ALTO", "MUY_ALTO"];
+const joinEs = (xs: React.ReactNode[]) => xs.map((x, i) => <Fragment key={i}>{i > 0 && (i === xs.length - 1 ? " y " : ", ")}{x}</Fragment>);
+
 function Resumen({ ev, g, agg, n, prev, fRecs, fScores, maxDomain, itemMap, setTab, goDomain, setLevels, levelFilter, filtered, records, areaHeadcount, minGroup, setOnly, population, onOpen, trend }: {
   trend: { name: string; recs: Rec[] }[];
   goDomain: (name: string) => void; setLevels: (ls: Level[]) => void; levelFilter: string[];
@@ -369,61 +373,101 @@ function Resumen({ ev, g, agg, n, prev, fRecs, fScores, maxDomain, itemMap, setT
 }) {
   const hi = agg.final.distribution.ALTO + agg.final.distribution.MUY_ALTO;
   const sample = ev.guide === "GUIA_III" ? sampleSize(ev.headcount) : ev.headcount;
-  const domRank = [...agg.domains].map((d) => ({ ...d, idx: riskIndex(d.mean, g.domainCuts[d.name], maxDomain[d.name]) })).sort((a, b) => b.idx - a.idx);
+  const domRank = [...agg.domains].map((d) => ({ ...d, idx: riskIndex(d.mean, g.domainCuts[d.name], maxDomain[d.name]), hi: pct(d.distribution.ALTO + d.distribution.MUY_ALTO, n) })).sort((a, b) => b.idx - a.idx);
   const catRank = [...agg.categories].sort((a, b) => riskIndex(b.mean, g.categoryCuts[b.name], 999) - riskIndex(a.mean, g.categoryCuts[a.name], 999));
   const items = topItems(g, fRecs, itemMap).slice(0, 8);
   const ats = fRecs.filter((r) => r.g1 === 2).length;
-  
+  const finals = fScores.map((s) => s.final);
+  const change = prev ? meanChange(finals, prev.finals) : null;
+  const lvl = agg.final.level;
+  const program = NEEDS_PROGRAM.includes(lvl);
+  const domHi = domRank.filter((d) => ALTO_PLUS.includes(d.level));
+  const priorities = domRank.filter((d) => NEEDS_PROGRAM.includes(d.level)).slice(0, 3);
+  const watch = domRank.filter((d) => !NEEDS_PROGRAM.includes(d.level) && d.hi >= 25);
+
   // Hallazgos automáticos: lo que mencionan (nivel, dominio, reactivo, Guía I) lleva a su detalle
   const insights: React.ReactNode[] = [];
-  insights.push(<>La calificación final promedio es {fmt1(agg.final.mean)} (nivel {LEVEL_LABEL[agg.final.level].toLowerCase()}); {hi ? <Go onClick={() => setLevels(["ALTO", "MUY_ALTO"])}>{pct(hi, n)}% de los trabajadores está en nivel alto o muy alto</Go> : "ningún trabajador está en nivel alto o muy alto"}.</>);
-  const topD = domRank.filter((d) => d.level === "ALTO" || d.level === "MUY_ALTO");
-  if (topD.length) insights.push(<>Dominios prioritarios: {topD.map((d, i) => <Fragment key={d.name}>{i > 0 && ", "}<Go onClick={() => goDomain(d.name)}>{d.name}</Go> ({LEVEL_LABEL[d.level].toLowerCase()})</Fragment>)}.</>);
+  insights.push(hi
+    ? <><Go onClick={() => setLevels(ALTO_PLUS)}>{pct(hi, n)}% de los trabajadores ({hi} de {n}) está en nivel alto o muy alto</Go>{agg.final.distribution.MUY_ALTO ? `; ${agg.final.distribution.MUY_ALTO} de ellos en muy alto` : ""}.</>
+    : <>Ningún trabajador está en nivel alto o muy alto.</>);
+  if (domHi.length) insights.push(<>{domHi.length} de {domRank.length} dominios están en nivel alto o muy alto; el más crítico es <Go onClick={() => goDomain(domRank[0].name)}>{domRank[0].name}</Go> ({LEVEL_LABEL[domRank[0].level].toLowerCase()}, {domRank[0].hi}% de trabajadores en alto+).</>);
   else insights.push(<>Ningún dominio alcanza nivel alto; el de mayor riesgo es <Go onClick={() => goDomain(domRank[0].name)}>{domRank[0].name}</Go> ({LEVEL_LABEL[domRank[0].level].toLowerCase()}).</>);
+  insights.push(<>La categoría más crítica es <Go onClick={() => goDomain(catRank[0].name)}>{catRank[0].name}</Go> ({LEVEL_LABEL[catRank[0].level].toLowerCase()}, {fmt1(catRank[0].mean)} pts).</>);
   if (items[0]) insights.push(<>El reactivo con más riesgo es el <Go onClick={() => onOpen(items[0].n)}>{items[0].n}: “{items[0].text}”</Go> ({items[0].unfav}% de respuestas desfavorables).</>);
-  if (prev) {
-    const d = agg.final.mean - prev.final;
-    insights.push(`Contra “${prev.name}”${filtered ? ` (mismo grupo, n=${prev.n})` : ""}, la calificación final ${Math.abs(d) < 0.05 ? "se mantiene" : d > 0 ? `sube ${fmt1(d)} puntos (más riesgo)` : `baja ${fmt1(-d)} puntos (menos riesgo)`}.`);
-  }
+  if (watch.length) insights.push(<>En observación: {joinEs(watch.slice(0, 3).map((d) => <Go key={d.name} onClick={() => goDomain(d.name)}>{d.name}</Go>))} {watch.length === 1 ? "tiene" : "tienen"} promedio bajo, pero 25% o más de trabajadores en nivel alto.</>);
   if (ev.includeGuideI && ats) insights.push(<><Go onClick={() => setTab("guia1")}>{ats} {ats === 1 ? "trabajador requiere" : "trabajadores requieren"} valoración clínica</Go> por acontecimientos traumáticos severos (Guía I).</>);
 
   return (
-    <div className="space-y-4">
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
+    <div className="space-y-4 print:space-y-3">
+      {/* Veredicto: el resultado en una frase, qué exige la norma y el medidor */}
+      <section className="card print-keep overflow-hidden" style={{ borderLeft: `8px solid ${LEVEL_HEX[lvl]}` }}>
+        <div className="grid gap-5 p-5 md:grid-cols-[auto_1fr] lg:grid-cols-[auto_1fr_auto] print:grid-cols-[auto_1fr_auto] print:gap-4 print:p-3">
+          <div className="flex min-w-40 flex-col justify-center">
+            <div className="text-xs font-semibold uppercase tracking-wide text-gray-500">Calificación final</div>
+            <div className="mt-0.5 flex items-baseline gap-1.5"><span className="text-5xl font-bold tabular-nums text-ink print:text-4xl">{fmt1(agg.final.mean)}</span><span className="text-sm text-gray-500">pts</span></div>
+            <div className="mt-1 flex items-center gap-2"><Badge level={lvl} /><Delta now={agg.final.mean} before={prev?.final} /></div>
+            <div className="mt-1 text-xs text-gray-500">{n} respuestas{prev ? ` · vs “${prev.name}”` : ""}</div>
+          </div>
+          <div className="min-w-0 space-y-3 print:space-y-2">
+            <p className="text-lg leading-snug text-ink print:text-base">
+              El riesgo psicosocial {filtered ? "de la selección" : "del centro de trabajo"} es <b>{LEVEL_LABEL[lvl].toLowerCase()}</b>
+              {hi ? <>: <b>{pct(hi, n)}%</b> de los trabajadores está en nivel alto o muy alto</> : ": ningún trabajador está en nivel alto o muy alto"}.
+              {priorities.length > 0 && <> Lo que más pesa: {joinEs(priorities.map((d) => <b key={d.name}>{d.name}</b>))}.</>}
+              {prev && change && <> Contra “{prev.name}” la calificación {Math.abs(change.delta) < 0.05 ? "se mantiene" : change.delta > 0 ? `sube ${fmt1(change.delta)} puntos` : `baja ${fmt1(-change.delta)} puntos`}{Math.abs(change.delta) >= 0.05 && (change.significant ? " y el cambio es real" : ", dentro del margen de error")}.</>}
+            </p>
+            <div className={`rounded-lg p-3 text-sm print:p-2 ${program ? "bg-red-50 text-red-900" : "bg-surface-2 text-gray-700"}`}>
+              <div className="text-[11px] font-semibold uppercase tracking-wide opacity-80">Qué exige la NOM-035</div>
+              <p className="mt-0.5">
+                {program
+                  ? "Elaborar y aplicar un Programa de intervención (numeral 8.4): áreas y trabajadores sujetos, acciones, fechas, responsables, control de avances y evaluación posterior; además, revisar y difundir la política de prevención."
+                  : LEVEL_ACTION[lvl]}
+                {ev.includeGuideI && ats > 0 && <> Canalizar a valoración clínica a {ats} {ats === 1 ? "trabajador identificado" : "trabajadores identificados"} con la Guía I.</>}
+              </p>
+            </div>
+            <FinalPrecision finals={finals} headcount={population ?? 0} />
+          </div>
+          <div className="hidden w-56 flex-col items-center justify-center lg:flex print:flex print:w-44">
+            <Gauge value={agg.final.mean} cuts={g.finalCuts} max={g.items * 4 * 0.5} prev={prev?.final} />
+            <div className="text-[11px] text-gray-500">{prev ? `Línea punteada: ${prev.name}` : "Rangos de la norma"}</div>
+          </div>
+        </div>
+      </section>
+
+      <div className="grid grid-cols-2 gap-3 xl:grid-cols-5">
         <Kpi label="Respuestas analizadas" value={n} sub={filtered ? `de ${records.length} en total` : ev.headcount ? `${pct(records.length, ev.headcount)}% de ${ev.headcount} trabajadores` : undefined}
           onClick={() => setTab("perfil")} go="Ver participantes" />
         <Kpi label={ev.guide === "GUIA_III" ? "Avance contra la muestra" : "Avance contra plantilla"} value={`${sample ? Math.min(999, pct(records.length, sample)) : 0}%`}
           sub={`${records.length} de ${sample} requeridas`} tone={records.length >= sample ? "text-green-700" : "text-amber-600"} onClick={() => setTab("perfil")} go="Ver participación por área" />
         <Kpi label="Nivel alto o muy alto" value={`${pct(hi, n)}%`} sub={`${hi} trabajadores`} tone={pct(hi, n) >= 50 ? "text-red-600" : "text-gray-900"}
-          onClick={hi ? () => setLevels(["ALTO", "MUY_ALTO"]) : undefined} go="Filtrar a estos trabajadores" />
-        <Kpi label="Categoría más crítica" value={<span className="text-base">{catRank[0].name}</span>} sub={<Badge level={catRank[0].level} />} onClick={() => goDomain(catRank[0].name)} go="Ver sus reactivos" />
+          onClick={hi ? () => setLevels(ALTO_PLUS) : undefined} go="Filtrar a estos trabajadores" />
+        <Kpi label="Dominios en nivel alto" value={<>{domHi.length}<span className="text-base font-medium text-gray-400"> de {domRank.length}</span></>}
+          sub={domHi.length ? `${domHi.filter((d) => d.level === "MUY_ALTO").length} en muy alto` : "ninguno en alto o muy alto"}
+          tone={domHi.length ? "text-red-600" : "text-gray-900"} onClick={() => setTab("dominios")} go="Ver semáforo" />
         {ev.includeGuideI
           ? <Kpi label="Guía I: requieren valoración" value={ats} sub={`${pct(ats, n)}% de la selección`} tone={ats ? "text-red-600" : "text-gray-900"} onClick={() => setTab("guia1")} go="Ver Guía I" />
-          : <Kpi label="Dominio más crítico" value={<span className="text-base">{domRank[0].name}</span>} sub={<Badge level={domRank[0].level} />} onClick={() => goDomain(domRank[0].name)} go="Ver sus reactivos" />}
+          : <Kpi label="Categoría más crítica" value={<span className="text-base">{catRank[0].name}</span>} sub={<Badge level={catRank[0].level} />} onClick={() => goDomain(catRank[0].name)} go="Ver sus reactivos" />}
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-3">
-        <Panel title="Calificación final del cuestionario" subtitle={prev ? `Línea punteada: ${prev.name}` : "Promedio de las calificaciones individuales"}>
-          <div className="flex flex-col items-center">
-            <Gauge value={agg.final.mean} cuts={g.finalCuts} max={g.items * 4 * 0.5} prev={prev?.final} />
-            <div className="mt-1 flex items-center gap-2"><Badge level={agg.final.level} /><Delta now={agg.final.mean} before={prev?.final} /></div>
-            <FinalPrecision finals={fScores.map((x) => x.final)} headcount={population ?? 0} prev={prev} />
-            <p className="mt-3 text-xs leading-relaxed text-gray-600">{LEVEL_ACTION[agg.final.level]}</p>
-          </div>
-        </Panel>
+      <div className="grid gap-4 lg:grid-cols-[2fr_3fr] print:grid-cols-[2fr_3fr] print:gap-3">
         <Panel title="Trabajadores por nivel de riesgo" subtitle="Calificación final individual · clic en un nivel para filtrar el tablero">
           <LevelDonut dist={agg.final.distribution} total={n} label="Distribución por nivel" active={levelFilter}
             onPick={(l) => setLevels(levelFilter.length === 1 && levelFilter[0] === l ? [] : [l])} />
         </Panel>
-        <Panel title="Hallazgos principales" subtitle="Generados a partir de los datos filtrados">
-          <ul className="space-y-2 text-sm text-gray-700">{insights.map((t, i) => <li key={i} className="flex gap-2"><span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-brand-600" />{t}</li>)}</ul>
-          <button className="no-print mt-3 text-sm font-medium text-brand-700 hover:underline" onClick={() => setTab("plan")}>Ver plan de acción →</button>
+        <Panel title="Hallazgos principales" subtitle={`Generados a partir de los datos ${filtered ? "filtrados" : "de la evaluación"}`}>
+          <ol className="space-y-2 text-sm text-gray-700 print:space-y-1.5">
+            {insights.map((t, i) => (
+              <li key={i} className="flex gap-2.5">
+                <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-brand-50 text-[11px] font-bold text-brand-700">{i + 1}</span>
+                <span className="min-w-0">{t}</span>
+              </li>
+            ))}
+          </ol>
         </Panel>
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid gap-4 lg:grid-cols-2 print:gap-3">
         <Panel title="Categorías" subtitle="Barra: calificación promedio · fondo: rangos de la norma" right={<button className="no-print text-xs text-brand-700 hover:underline" onClick={() => setTab("dominios")}>Detalle →</button>}>
-          <div className="space-y-3">
+          <div className="space-y-3 print:space-y-2">
             {agg.categories.map((c) => (
               <div key={c.name}>
                 <div className="mb-0.5 flex items-center justify-between gap-2 text-sm">
@@ -435,14 +479,38 @@ function Resumen({ ev, g, agg, n, prev, fRecs, fScores, maxDomain, itemMap, setT
             ))}
           </div>
         </Panel>
-        <Panel title="Perfil de riesgo por dominio" subtitle={`Índice 0–5 (cada anillo es un nivel)${prev ? " · punteado: periodo anterior" : ""}`}>
-          <Radar axes={agg.domains.map((d) => ({ label: d.name, value: riskIndex(d.mean, g.domainCuts[d.name], maxDomain[d.name]), raw: `${fmt1(d.mean)} pts`, level: d.level }))}
-            compare={prev ? agg.domains.map((d) => riskIndex(prev.domains[d.name] ?? 0, g.domainCuts[d.name], maxDomain[d.name])) : undefined} onPick={goDomain} />
+        <Panel title="Dominios ordenados por riesgo" subtitle={`Índice 0–5: cada tramo es un nivel de la norma${prev ? " · marca: periodo anterior" : ""}`}>
+          <DomainRank rows={domRank} goDomain={goDomain} prevMean={prev?.domains}
+            prev={prev ? Object.fromEntries(domRank.map((d) => [d.name, riskIndex(prev.domains[d.name] ?? 0, g.domainCuts[d.name], maxDomain[d.name])])) : undefined} />
         </Panel>
       </div>
 
+      <Panel title="Prioridades de intervención" className="print-keep"
+        subtitle={priorities.length ? "Dominios en nivel medio o superior con mayor riesgo y las primeras acciones sugeridas" : "Ningún dominio está en nivel medio o superior"}
+        right={<button className="no-print text-xs font-medium text-brand-700 hover:underline" onClick={() => setTab("plan")}>Plan de acción completo →</button>}>
+        {priorities.length ? (
+          <div className="grid gap-3 md:grid-cols-3 print:grid-cols-3">
+            {priorities.map((d, i) => (
+              <div key={d.name} className="rounded-lg border border-line p-3" style={{ borderTop: `4px solid ${LEVEL_HEX[d.level]}` }}>
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="text-[11px] font-semibold text-gray-500">Prioridad {i + 1}</div>
+                    <button type="button" onClick={() => goDomain(d.name)} className="text-left text-sm font-semibold text-ink hover:underline">{d.name}</button>
+                  </div>
+                  <Badge level={d.level} />
+                </div>
+                <div className="mt-0.5 text-[11px] tabular-nums text-gray-500">{fmt1(d.mean)} pts · {d.hi}% de trabajadores en alto+</div>
+                <ul className="mt-2 space-y-1 text-xs text-gray-700">
+                  {INTERVENTIONS[d.name].actions.slice(0, 2).map((a) => <li key={a} className="flex gap-1.5"><span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: LEVEL_HEX[d.level] }} /><span>{a}</span></li>)}
+                </ul>
+              </div>
+            ))}
+          </div>
+        ) : <p className="text-sm text-gray-600">{LEVEL_ACTION[lvl]}</p>}
+      </Panel>
+
       {trend.filter((t) => t.recs.length >= minGroup).length >= 2 && (
-        <Panel title="Evolución entre evaluaciones" subtitle="Mismo centro y mismos filtros en cada periodo; pase el cursor para ver el detalle">
+        <Panel title="Evolución entre evaluaciones" subtitle="Mismo centro y mismos filtros en cada periodo; pase el cursor para ver el detalle" className="print-keep">
           <Trend guide={ev.guide} periods={trend} headcount={population ?? ev.headcount} />
         </Panel>
       )}
@@ -457,9 +525,34 @@ function Resumen({ ev, g, agg, n, prev, fRecs, fScores, maxDomain, itemMap, setT
   );
 }
 
+/** Dominios ordenados por índice de riesgo 0–5: barra del color de su nivel sobre los cinco tramos de la norma. */
+function DomainRank({ rows, prev, prevMean, goDomain }: {
+  rows: { name: string; mean: number; level: Level; idx: number; hi: number }[];
+  prev?: Record<string, number>; prevMean?: Record<string, number>; goDomain: (name: string) => void;
+}) {
+  const { show, hide } = useTip();
+  return (
+    <div className="space-y-1.5 print:space-y-1">
+      {rows.map((d) => (
+        <div key={d.name} className="grid grid-cols-[minmax(0,12rem)_1fr_auto] items-center gap-3 text-sm"
+          onMouseMove={(e) => show(e, <><b>{d.name}</b><br />{fmt1(d.mean)} pts · {LEVEL_LABEL[d.level]}<br />{d.hi}% de trabajadores en alto o muy alto</>)} onMouseLeave={hide}>
+          <button type="button" onClick={() => goDomain(d.name)} className="truncate text-left text-brand-700 hover:underline">{d.name}</button>
+          <span className="relative block h-3.5">
+            <span className="absolute inset-0 flex gap-[2px] overflow-hidden rounded">{LEVELS.map((l) => <span key={l} className="flex-1" style={{ background: LEVEL_HEX[l], opacity: 0.18 }} />)}</span>
+            <span className="absolute inset-y-[3px] left-0 rounded-r" style={{ width: `${(d.idx / 5) * 100}%`, background: LEVEL_HEX[d.level] }} />
+            {prev && <span className="absolute -inset-y-0.5 w-0.5 bg-gray-900/70" style={{ left: `${(prev[d.name] / 5) * 100}%` }} />}
+          </span>
+          <span className="flex w-32 items-center justify-end gap-1.5"><Delta now={d.mean} before={prevMean?.[d.name]} /><b className="tabular-nums">{fmt1(d.mean)}</b><Badge level={d.level} /></span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 /* ================= Categorías y dominios ================= */
 function Dominios({ g, agg, n, prev, maxDomain, goDomain }: { g: GuideT; agg: AggT; n: number; prev?: Prev; maxDomain: Record<string, number>; maxCat: Record<string, number>; goDomain: (name: string) => void }) {
   return (
+    <div className="space-y-4 print:space-y-3">
     <Panel title="Semáforo por categoría y dominio" subtitle="Calificación promedio, rangos de la norma y distribución de trabajadores por nivel · clic en un nombre para ver sus reactivos">
       <div className="overflow-x-auto">
         <table className="w-full min-w-[760px]">
@@ -497,6 +590,13 @@ function Dominios({ g, agg, n, prev, maxDomain, goDomain }: { g: GuideT; agg: Ag
       </div>
       <div className="mt-3 flex flex-wrap gap-2">{LEVELS.map((l) => <Badge key={l} level={l} />)}</div>
     </Panel>
+    <Panel title="Perfil de riesgo por dominio" subtitle={`Índice 0–5 (cada anillo es un nivel)${prev ? " · punteado: periodo anterior" : ""} · clic en un dominio para ver sus reactivos`} className="print-keep">
+      <div className="mx-auto max-w-2xl print:max-w-md">
+        <Radar axes={agg.domains.map((d) => ({ label: d.name, value: riskIndex(d.mean, g.domainCuts[d.name], maxDomain[d.name]), raw: `${fmt1(d.mean)} pts`, level: d.level }))}
+          compare={prev ? agg.domains.map((d) => riskIndex(prev.domains[d.name] ?? 0, g.domainCuts[d.name], maxDomain[d.name])) : undefined} onPick={goDomain} />
+      </div>
+    </Panel>
+    </div>
   );
 }
 
@@ -706,7 +806,7 @@ function GuiaI({ ev, fRecs, dimensions, minGroup, canSeeConfidential, ats }: { e
 /* ================= Perfil ================= */
 function Perfil({ dimensions, fRecs, filters, toggle }: { dimensions: { key: string; label: string }[]; fRecs: Rec[]; filters: Filters; toggle: (k: string, v: string) => void }) {
   return (
-    <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+    <div className="print-cols print-cols-3 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
       {dimensions.map(({ key, label }) => {
         const c: Record<string, number> = {};
         fRecs.forEach((r) => (c[r.d[key]] = (c[r.d[key]] ?? 0) + 1));
@@ -756,7 +856,31 @@ function Plan({ ev, g, agg, n, fRecs, maxDomain }: { ev: Props["evaluation"]; g:
       )}
 
       {priority.length === 0 && <Empty>Ningún dominio está en nivel medio o superior en esta selección. Mantén la difusión de la política de prevención.</Empty>}
-      <div className="grid gap-4 lg:grid-cols-2">
+      {/* En papel el plan va como tabla: los renglones se acomodan solos y no quedan hojas a medias */}
+      {priority.length > 0 && (
+        <section className="card hidden p-0 print:block">
+          <table className="w-full text-sm">
+            <thead className="border-b border-line"><tr><th className="th w-8">#</th><th className="th w-[24%]">Dominio</th><th className="th w-[14%]">Nivel</th><th className="th">Acciones sugeridas</th></tr></thead>
+            <tbody className="divide-y divide-gray-200">
+              {priority.map((d, i) => {
+                const iv = INTERVENTIONS[d.name];
+                return (
+                  <tr key={d.name} className="align-top">
+                    <td className="td font-semibold tabular-nums">{i + 1}</td>
+                    <td className="td"><div className="font-semibold text-ink">{d.name}</div><div className="text-[11px] text-gray-500">{d.category}</div><div className="mt-1 text-[11px] text-gray-600">{iv.focus}</div></td>
+                    <td className="td"><Badge level={d.level} /><div className="mt-1 text-[11px] tabular-nums text-gray-500">{fmt1(d.mean)} pts<br />{d.hi}% alto+</div></td>
+                    <td className="td">
+                      <ul className="space-y-0.5 text-gray-800">{iv.actions.map((a) => <li key={a} className="flex gap-1.5"><span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: LEVEL_HEX[d.level] }} /><span>{a}</span></li>)}</ul>
+                      <div className="mt-1 text-[11px] text-gray-500">Nivel de intervención: <b>{iv.level}</b>{d.level === "MUY_ALTO" || d.level === "ALTO" ? " · incluir evaluación específica y campaña de sensibilización" : ""}</div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </section>
+      )}
+      <div className="grid gap-4 lg:grid-cols-2 print:hidden">
         {priority.map((d, i) => {
           const iv = INTERVENTIONS[d.name];
           return (
@@ -821,7 +945,7 @@ function Kpis({ kpis, filtered, hasPrev, history }: { kpis: Kpi[]; filtered: boo
       {([1, 2, 3, 4] as const).filter((dim) => shown.some((k) => k.dim === dim)).map((dim) => (
         <section key={dim} className="space-y-2">
           <h2 className="flex items-center gap-1.5 text-sm font-semibold uppercase tracking-wide text-gray-500">{dim} · {DIM_NAMES[dim]}{dim === 1 && <Help id="kpis" />}</h2>
-          <div className="grid items-start gap-3 md:grid-cols-2 xl:grid-cols-3">
+          <div className="print-cols print-cols-3 grid items-start gap-3 md:grid-cols-2 xl:grid-cols-3">
             {shown.filter((k) => k.dim === dim).map((k) => {
               const st = LIGHT_STYLE[k.light];
               const isOpen = open === k.id;
@@ -961,7 +1085,7 @@ function Priority({ fRecs, fScores, areaHeadcount, headcount, total, minGroup, o
   const max = Math.max(...rows.map((r) => (r.ci ? (r.ci[1] / 100) * r.plant : r.exposed)));
   return (
     <Panel title="Dónde intervenir primero" subtitle="Personas en nivel alto o muy alto estimadas por área = % en Alto+ × plantilla del área. La línea es el margen de error al 95%"
-      right={<span className="text-xs text-gray-500">Clic en un área para filtrar</span>}>
+      right={<span className="text-xs text-gray-500 print:hidden">Clic en un área para filtrar</span>} className="print-break">
       <div className="space-y-1.5">
         {rows.map((r, i) => {
           const lo = r.ci ? (r.ci[0] / 100) * r.plant : r.exposed, up = r.ci ? (r.ci[1] / 100) * r.plant : r.exposed;
