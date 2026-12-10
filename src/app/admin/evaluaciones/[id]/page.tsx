@@ -11,6 +11,7 @@ import { deleteApplication, deleteEvaluation, deleteImportedResponses, renameApp
 import { applicationOf } from "@/lib/results";
 import Importer from "./Importer";
 import PdfImporter from "./PdfImporter";
+import DistributeMonths from "./DistributeMonths";
 import EvalHeader from "@/components/EvalHeader";
 import ChipsInput from "@/components/ui/ChipsInput";
 import { SaveButton } from "@/components/ui/forms";
@@ -120,6 +121,8 @@ export default async function EvaluationPage({ params }: { params: Promise<{ id:
           </table>
         </section>
       )}
+
+      {edit && stats.total > 0 && <DistributeMonths evaluationId={id} total={stats.total} />}
 
       <div className="flex flex-wrap gap-3">
         <Link className="btn-primary" href={`/admin/evaluaciones/${id}/indicadores`}>Abrir tablero e indicadores →</Link>

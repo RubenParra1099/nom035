@@ -10,6 +10,8 @@ import { aggregate, sampleSize, scoreWorker, type ScoreResult } from "@/lib/nom0
 import { INTERVENTIONS, GUIA_I_ACTION } from "@/lib/nom035/interventions";
 import ItemSheet from "./ItemSheet";
 import { useCanDownload } from "@/components/Downloads";
+import { PERIOD_EVENT } from "@/components/PeriodName";
+import { periodName } from "@/lib/period";
 import { AgePyramid, GroupForest, Trend, exportDashboard } from "./insights";
 import { AtsFunnel, CorrelationMatrix, DemandControl, FinalHistogram, ItemPareto, Sparkline, Waterfall } from "./advanced";
 import { meanChange, meanMoe, wilson } from "@/lib/nom035/stats";
@@ -95,15 +97,19 @@ export default function Dashboard(props: Props) {
   return <TipProvider><DashboardInner {...props} /></TipProvider>;
 }
 
-function DashboardInner({ evaluation: ev, records, previous, intervention, areaHeadcount, dimensions, minGroup, canSeeConfidential, goals }: Props) {
+function DashboardInner({ evaluation, records, previous, intervention, areaHeadcount, dimensions, minGroup, canSeeConfidential, goals }: Props) {
   const downloads = useCanDownload();
+  const [filters, setFilters] = useState<Filters>({});
+  // Con filtro de aplicación, el nombre del reporte lleva el mes filtrado ("Evaluación general septiembre 2026")
+  const shownName = periodName(evaluation.name, filters.aplicacion);
+  const ev = useMemo(() => ({ ...evaluation, name: shownName }), [evaluation, shownName]);
+  useEffect(() => { window.dispatchEvent(new CustomEvent(PERIOD_EVENT, { detail: shownName })); }, [shownName]);
   const g = GUIDES[ev.guide];
   const itemMap = useMemo(() => itemsOfDomain(g), [g]);
   const maxDomain = useMemo(() => Object.fromEntries(Object.entries(g.domains).map(([d, its]) => [d, its.length * 4])), [g]);
   const maxCat = useMemo(() => Object.fromEntries(Object.entries(g.categories).map(([c, ds]) => [c, ds.reduce((s, d) => s + maxDomain[d], 0)])), [g, maxDomain]);
   const scores = useMemo<ScoreResult[]>(() => records.map((r) => scoreWorker(ev.guide, Object.fromEntries(r.it.map((v, i) => [i + 1, v])))), [records, ev.guide]);
 
-  const [filters, setFilters] = useState<Filters>({});
   const [tab, setTab] = useState<TabId>("resumen");
   const [compareId, setCompareId] = useState<string>(previous[0]?.id ?? "");
   const [sheet, setSheet] = useState<number | null>(null);

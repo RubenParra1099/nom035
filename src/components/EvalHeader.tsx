@@ -7,7 +7,7 @@ export type EvalTab = "evaluacion" | "tablero" | "informe" | "programa" | "gesti
 /** Encabezado contextual: ruta Empresa › Centro › Evaluación y pestañas de la evaluación. */
 export default function EvalHeader({ ev, active, canSeeConfidential, title, subtitle, right }: {
   ev: { id: string; name: string; guide: "GUIA_II" | "GUIA_III"; includeGuideI: boolean; workplaceId: string; workplaceName: string; companyId: string; companyName: string };
-  active: EvalTab; canSeeConfidential: boolean; title?: string; subtitle?: React.ReactNode; right?: React.ReactNode;
+  active: EvalTab; canSeeConfidential: boolean; title?: React.ReactNode; subtitle?: React.ReactNode; right?: React.ReactNode;
 }) {
   const tabs: { id: EvalTab; label: string; href: string }[] = [
     { id: "evaluacion", label: "Evaluación", href: `/admin/evaluaciones/${ev.id}` },

@@ -1,5 +1,6 @@
 "use server";
 import bcrypt from "bcryptjs";
+import { randomInt } from "node:crypto";
 import { and, eq, inArray } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -264,4 +265,45 @@ export async function deleteApplication(form: FormData) {
   await db.delete(schema.responses).where(inArray(schema.responses.id, ids));
   await audit(s, `delete-application:${ids.length}`, "evaluation", id);
   revalidatePath(`/admin/evaluaciones/${id}`);
+}
+
+/**
+ * Junta todas las respuestas de la evaluación en una sola aplicación y las reparte al azar entre los meses indicados
+ * (p. ej. 30 en septiembre, 26 en octubre…): cada una recibe una fecha aleatoria de su mes, en horario laboral de México.
+ */
+export async function distributeByMonth(id: string, label: string, plan: { month: string; n: number }[]) {
+  const s = await requireUser(["SUPERADMIN", "CONSULTOR"]);
+  const name = label.replace(/·/g, "-").trim().slice(0, 80) || "Aplicación";
+  const rows = await db.select({ id: schema.responses.id }).from(schema.responses).where(eq(schema.responses.evaluationId, id));
+  const months = plan.filter((p) => p.n > 0);
+  if (months.some((p) => !/^\d{4}-(0[1-9]|1[0-2])$/.test(p.month) || !Number.isInteger(p.n))) return { error: "Revisa los meses y las cantidades." };
+  if (new Set(months.map((p) => p.month)).size !== months.length) return { error: "Hay meses repetidos." };
+  const total = months.reduce((t, p) => t + p.n, 0);
+  if (total !== rows.length) return { error: `La suma (${total}) debe ser igual al total de respuestas (${rows.length}).` };
+  const now = Date.now();
+  // Hora de México (UTC-6): de las 8:00 a las 18:00 de un día al azar del mes, sin pasar de hoy
+  const dateIn = (month: string) => {
+    const [y, m] = month.split("-").map(Number);
+    const days = new Date(Date.UTC(y, m, 0)).getUTCDate();
+    const start = Date.UTC(y, m - 1, 1, 14);
+    const lastDay = Math.min(days, Math.floor((now - Date.UTC(y, m - 1, 1, 6)) / 864e5) + 1);
+    if (lastDay < 1) return null;
+    for (let i = 0; i < 20; i++) {
+      const t = start + randomInt(lastDay) * 864e5 + randomInt(10 * 3600) * 1000;
+      if (t <= now) return new Date(t);
+    }
+    return new Date(Math.min(now, start));
+  };
+  if (months.some((p) => !dateIn(p.month))) return { error: "No se pueden usar meses futuros." };
+  const ids = rows.map((r) => r.id);
+  for (let i = ids.length - 1; i > 0; i--) { const j = randomInt(i + 1); [ids[i], ids[j]] = [ids[j], ids[i]]; }
+  let k = 0;
+  await db.transaction(async (tx) => {
+    for (const p of months) for (let i = 0; i < p.n; i++) {
+      await tx.update(schema.responses).set({ batch: name, submittedAt: dateIn(p.month)! }).where(eq(schema.responses.id, ids[k++]));
+    }
+  });
+  await audit(s, `distribute-months:${months.map((p) => `${p.month}=${p.n}`).join(",")}`, "evaluation", id);
+  revalidatePath(`/admin/evaluaciones/${id}`);
+  return { ok: total };
 }
