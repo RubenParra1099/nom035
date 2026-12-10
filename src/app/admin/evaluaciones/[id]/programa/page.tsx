@@ -7,6 +7,9 @@ import { canEdit, canSeeCompany, requireUser, isClient } from "@/lib/auth";
 import { GUIDES, LEVEL_LABEL, type Level } from "@/lib/nom035/guides";
 import { aggregate, scoreWorker } from "@/lib/nom035/score";
 import { INTERVENTIONS } from "@/lib/nom035/interventions";
+import { applicationOf, applicationsOf } from "@/lib/results";
+import { periodName } from "@/lib/period";
+import AppPicker from "@/components/AppPicker";
 import { Drawer, Pill, SaveButton } from "@/components/ui/forms";
 import ConfirmButton from "@/components/ConfirmButton";
 import { addAction, deleteAction, setActionDone } from "../../../gestion-actions";
@@ -14,14 +17,20 @@ import { addAction, deleteAction, setActionDone } from "../../../gestion-actions
 const HEX: Record<Level, string> = { NULO: "var(--lv-nulo)", BAJO: "var(--lv-bajo)", MEDIO: "var(--lv-medio)", ALTO: "var(--lv-alto)", MUY_ALTO: "var(--lv-muyalto)" };
 const INK: Record<Level, string> = { NULO: "var(--lv-nulo-ink)", BAJO: "var(--lv-bajo-ink)", MEDIO: "var(--lv-medio-ink)", ALTO: "var(--lv-alto-ink)", MUY_ALTO: "var(--lv-muyalto-ink)" };
 
-export default async function ProgramPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function ProgramPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ app?: string }> }) {
   const { id } = await params;
+  const { app } = await searchParams;
   const s = await requireUser();
   const ev = await db.query.evaluations.findFirst({ where: eq(schema.evaluations.id, id), with: { workplace: { with: { company: true } } } });
   if (!ev || !canSeeCompany(s, ev.workplace.companyId)) notFound();
   const edit = canEdit(s);
   const g = GUIDES[ev.guide];
-  const rows = await db.query.responses.findMany({ where: eq(schema.responses.evaluationId, id) });
+  const all = await db.query.responses.findMany({ where: eq(schema.responses.evaluationId, id) });
+  // Aplicación (mes) elegida: los dominios prioritarios salen solo de sus respuestas
+  const apps = applicationsOf(all);
+  const sel = app && apps.some(([k]) => k === app) ? app : undefined;
+  const rows = sel ? all.filter((r) => applicationOf(r) === sel) : all;
+  const shownName = periodName(ev.name, sel ? [sel] : undefined);
   const agg = rows.length ? aggregate(ev.guide, rows.map((r) => scoreWorker(ev.guide, r.items as Record<number, number | null>))) : null;
   const actions = await db.query.planActions.findMany({ where: eq(schema.planActions.evaluationId, id), orderBy: [asc(schema.planActions.dueDate)] });
   const today = new Date().toISOString().slice(0, 10);
@@ -36,8 +45,9 @@ export default async function ProgramPage({ params }: { params: Promise<{ id: st
   return (
     <div className="space-y-6">
       <EvalHeader ev={{ id: ev.id, name: ev.name, guide: ev.guide, includeGuideI: ev.includeGuideI, workplaceId: ev.workplaceId, workplaceName: ev.workplace.name, companyId: ev.workplace.companyId, companyName: ev.workplace.company.name }}
-        active="programa" canSeeConfidential={!isClient(s)} title="Programa de intervención"
+        active="programa" canSeeConfidential={!isClient(s)} title={sel ? `Programa de intervención · ${shownName}` : "Programa de intervención"}
         subtitle="Numeral 8.4: acciones, responsables, fechas y control de avances. Alimenta los indicadores CPI y EDI." />
+      <AppPicker path={`/admin/evaluaciones/${id}/programa`} apps={apps} current={sel} />
 
       <div className="grid gap-4 sm:grid-cols-4">
         {[["Acciones", actions.length], ["Concluidas", done], ["Vencidas sin concluir", dueActs.filter((a) => !a.doneAt).length], ["Cumplimiento a tiempo (CPI)", cpi === null ? "—" : `${cpi}%`]].map(([l, v]) => (

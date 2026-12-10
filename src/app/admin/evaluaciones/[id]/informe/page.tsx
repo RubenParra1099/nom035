@@ -2,10 +2,12 @@ import Help from "@/components/ui/Help";
 import { Fragment } from "react";
 import { Logo } from "@/components/Logo";
 import { notFound } from "next/navigation";
-import { asc, eq, sql } from "drizzle-orm";
+import { asc, eq } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { canEdit, canSeeCompany, requireUser, isClient } from "@/lib/auth";
-import { MIN_GROUP, loadDashboard } from "@/lib/results";
+import { MIN_GROUP, applicationOf, applicationsOf, loadDashboard } from "@/lib/results";
+import { periodName } from "@/lib/period";
+import AppPicker from "@/components/AppPicker";
 import { GUIDES, LEVEL_ACTION, LEVEL_LABEL, LEVELS, type Level } from "@/lib/nom035/guides";
 import { aggregate, sampleSize, scoreWorker, type ScoreResult } from "@/lib/nom035/score";
 import { meanMoe } from "@/lib/nom035/stats";
@@ -59,21 +61,28 @@ const P = ({ children }: { children: React.ReactNode }) => <p className="mb-2 te
 const TH = ({ children, right }: { children?: React.ReactNode; right?: boolean }) => <th className={`border-b border-gray-300 px-1.5 py-1 text-[10px] font-semibold uppercase tracking-wide text-gray-600 ${right ? "text-right" : "text-left"}`}>{children}</th>;
 const TD = ({ children, right, bold }: { children?: React.ReactNode; right?: boolean; bold?: boolean }) => <td className={`border-b border-gray-200 px-1.5 py-1 text-[11px] text-gray-800 ${right ? "text-right tabular-nums" : ""} ${bold ? "font-semibold" : ""}`}>{children}</td>;
 
-export default async function ReportPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function ReportPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ app?: string }> }) {
   const { id } = await params;
+  const { app } = await searchParams;
   const s = await requireUser();
   const data = await loadDashboard(id);
   if (!data || !canSeeCompany(s, data.evaluation.companyId)) notFound();
-  const ev = data.evaluation;
   const evRow = await db.query.evaluations.findFirst({ where: eq(schema.evaluations.id, id), with: { workplace: { with: { company: true } } } });
   const report = await db.query.evaluationReports.findFirst({ where: eq(schema.evaluationReports.evaluationId, id) });
-  const [span] = await db.select({ from: sql<string>`min(${schema.responses.submittedAt})`, to: sql<string>`max(${schema.responses.submittedAt})`,
-    online: sql<number>`count(*) filter (where ${schema.responses.source} = 'EN_LINEA')::int`, imported: sql<number>`count(*) filter (where ${schema.responses.source} = 'IMPORTACION')::int` })
+  // Aplicación (mes) elegida: el informe se calcula solo con sus respuestas y lleva el mes en el nombre
+  const resp = await db.select({ source: schema.responses.source, batch: schema.responses.batch, submittedAt: schema.responses.submittedAt })
     .from(schema.responses).where(eq(schema.responses.evaluationId, id));
+  const apps = applicationsOf(resp);
+  const sel = app && apps.some(([k]) => k === app) ? app : undefined;
+  const ev = { ...data.evaluation, name: periodName(data.evaluation.name, sel ? [sel] : undefined) };
+  const inApp = resp.filter((r) => !sel || applicationOf(r) === sel);
+  const times = inApp.map((r) => r.submittedAt.getTime());
+  const span = inApp.length ? { from: new Date(Math.min(...times)), to: new Date(Math.max(...times)),
+    online: inApp.filter((r) => r.source === "EN_LINEA").length, imported: inApp.filter((r) => r.source === "IMPORTACION").length } : null;
   const actions = await db.query.planActions.findMany({ where: eq(schema.planActions.evaluationId, id), orderBy: [asc(schema.planActions.dueDate)] });
 
   const g = GUIDES[ev.guide];
-  const recs = data.records;
+  const recs = sel ? data.records.filter((r) => r.d.aplicacion === sel) : data.records;
   const n = recs.length;
   const scores: ScoreResult[] = recs.map((r) => scoreWorker(ev.guide, Object.fromEntries(r.it.map((v, i) => [i + 1, v]))));
   const agg = n ? aggregate(ev.guide, scores) : null;
@@ -108,9 +117,10 @@ export default async function ReportPage({ params }: { params: Promise<{ id: str
   return (
     <div className="space-y-4">
       <div className="space-y-4 print:hidden">
-        <EvalHeader ev={{ id: ev.id, name: ev.name, guide: ev.guide, includeGuideI: ev.includeGuideI, workplaceId: ev.workplaceId, workplaceName: ev.workplace, companyId: ev.companyId, companyName: ev.company }}
-          active="informe" canSeeConfidential={!isClient(s)} title="Informe de resultados"
+        <EvalHeader ev={{ id: ev.id, name: data.evaluation.name, guide: ev.guide, includeGuideI: ev.includeGuideI, workplaceId: ev.workplaceId, workplaceName: ev.workplace, companyId: ev.companyId, companyName: ev.company }}
+          active="informe" canSeeConfidential={!isClient(s)} title={sel ? `Informe de resultados · ${ev.name}` : "Informe de resultados"}
           subtitle="Documento con el contenido que pide la NOM-035 para el informe de la identificación y análisis. Usa “Imprimir / PDF” y elige “Guardar como PDF”." right={<PrintButton />} />
+        <AppPicker path={`/admin/evaluaciones/${id}/informe`} apps={apps} current={sel} />
         {edit && (
           <details className="card p-4" open={!report}>
             <summary className="cursor-pointer font-semibold">Datos del informe <Help id="inf.datos" /> {report ? <span className="ml-2 text-xs font-normal text-gray-500">guardados</span> : <span className="ml-2 text-xs font-normal text-amber-600">complétalos antes de descargar</span>}</summary>

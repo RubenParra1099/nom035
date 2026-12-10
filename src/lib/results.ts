@@ -64,6 +64,16 @@ export function applicationOf(r: { source: "EN_LINEA" | "IMPORTACION"; batch: st
   return `${r.batch || (r.source === "EN_LINEA" ? "En línea" : "Importación")} · ${month}`;
 }
 
+/** Aplicaciones de un conjunto de respuestas con su número de respuestas, de la más antigua a la más reciente. */
+export function applicationsOf(rows: { source: "EN_LINEA" | "IMPORTACION"; batch: string | null; submittedAt: Date }[]): [string, number][] {
+  const m = new Map<string, { n: number; from: number }>();
+  for (const r of rows) {
+    const k = applicationOf(r), a = m.get(k) ?? { n: 0, from: r.submittedAt.getTime() };
+    a.n++; a.from = Math.min(a.from, r.submittedAt.getTime()); m.set(k, a);
+  }
+  return [...m].sort((a, b) => a[1].from - b[1].from).map(([k, a]) => [k, a.n]);
+}
+
 /** Folio anónimo y estable de una respuesta (no reversible). */
 export const folioOf = (id: string) => createHash("sha256").update(id).digest("hex").slice(0, 6).toUpperCase();
 
